@@ -1,0 +1,22 @@
+{
+  "name": "jsog-member-management-system-self-host",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "npm run build && wrangler d1 migrations apply jsog --local && wrangler pages dev --port 3400",
+    "test": "node --test test/*.test.js",
+    "seed": "node scripts/seed.js",
+    "smoke": "sh scripts/smoke.sh"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.0.6",
+    "vite": "^8.0.10",
+    "vue": "^3.5.33",
+    "wrangler": "4.172.1"
+  }
+}

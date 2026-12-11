@@ -1,0 +1,25 @@
+# 개인정보: 시트 내보내기(이메일·계좌번호)·카톡 대화 백업. 저장소엔 CSV 가 없으니 어디에 둬도 막는다
+seed/
+*.csv
+
+# 시크릿
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+
+# 빌드·로컬 D1·의존성
+.wrangler/
+node_modules/
+dist/
+*.sqlite*
+*.db
+
+# 로컬 도구
+graphify-out/
+.claude/settings.local.json
+.vscode/
+.idea/
+.DS_Store
+*.log

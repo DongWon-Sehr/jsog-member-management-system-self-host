@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { dateHint, memberMatcher, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
+
+const members = [
+  { id: 'jw', name: '😾민수' },
+  { id: 'hw', name: '🐶지은' },
+  { id: 'cj', name: '🍷준호' },
+  { id: 'hj', name: '🌴서연' },
+];
+const week = { start_date: '2026-11-30', end_date: '2026-12-06' };
+const csv = (rows) => '﻿Date,User,Message\n' + rows.map((r) => r.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')).join('\n');
+
+const CHAT = csv([
+  ['2026-11-29 23:00:00', '😾민수', '헬스 50분'], // 주 범위 밖
+  ['2026-12-01 22:20:00', '😾민수', 'Photo'],
+  ['2026-12-01 22:23:00', '😾민수', '헬스 100분'],
+  ['2026-12-02 21:00:00', '🐶지은', '수욜-지은 민수 헬스 1시간'],
+  ['2026-12-03 09:00:00', '🍷김준호', '어제 러닝 5km 30분'],
+  ['2026-12-04 18:00:00', '😾민수', '오전에 수영 40분'],
+  ['2026-12-05 10:00:00', '🌴서연', 'Photo'],
+  ['2026-12-05 10:01:00', '🌴서연', 'Photo'],
+  ['2026-12-05 12:00:00', '🐶지은', '목요일 인증 깜빡했어요'],
+  ['2026-12-05 12:01:00', '🐶지은', '요가 60분'],
+  ['2026-12-05 13:00:00', '😾민수', '오늘 날씨 좋네요'],
+  ['2026-12-06 22:00:00', '😾민수', '💨 2026년 12-1 주차 (11/30-12/6)\n- 인증사진 올리기\n\n😾민수 : 3\n🐶지은 : 2\n🍷준호 : 1\n🌴서연 : 1'],
+  ['2026-12-07 08:00:00', '😾민수', '헬스 60분'], // 주 범위 밖
+]);
+
+test('운동 글 파싱: 종류·분, 잡담은 아님', () => {
+  assert.deepEqual(parseCertification('헬스2시간'), { type: '헬스', minutes: 120 });
+  assert.deepEqual(parseCertification('우면산 등산 1시간'), { type: '등산', minutes: 60 });
+  assert.deepEqual(parseCertification('헬스 60븐'), { type: '헬스', minutes: 60 });
+  assert.deepEqual(parseCertification('필라테스'), { type: '필라테스', minutes: null });
+  assert.equal(parseCertification('오늘 날씨 좋네요'), null);
+  assert.equal(parseCertification('환급 계좌 알려주세요'), null);
+});
+
+test('날짜 표현: 어제·그제·요일·M/D·오전(시간만 모름), 주 밖이면 무시', () => {
+  assert.deepEqual(dateHint('어제 헬스', '2026-12-03', week), { date: '2026-12-02', label: '어제' });
+  assert.deepEqual(dateHint('그저께 요가', '2026-12-03', week), { date: '2026-12-01', label: '그제' });
+  assert.deepEqual(dateHint('목욜 러닝', '2026-12-05', week), { date: '2026-12-03', label: '목요일' });
+  assert.deepEqual(dateHint('12/1 수영', '2026-12-05', week), { date: '2026-12-01', label: '12/1' });
+  assert.deepEqual(dateHint('오전에 수영', '2026-12-04', week), { date: '2026-12-04', label: '오전' });
+  assert.equal(dateHint('어제 헬스', '2026-11-30', week), null);
+  assert.equal(dateHint('헬스 50분', '2026-12-04', week), null);
+});
+
+test('회원 매칭: 아이콘 + 이름, 성이 붙어도 아이콘이 같으면', () => {
+  const match = memberMatcher(members);
+  assert.equal(match('🍷김준호')?.id, 'cj');
+  assert.equal(match('🍷준호')?.id, 'cj');
+  assert.equal(match('김준호'), null);
+  assert.equal(match('🐱준호'), null);
+});
+
+test('한 주 대화 → 후보: 범위 밖 버림, 시간 없는 날짜 추정, 함께 운동, 사진만, 집계표', async () => {
+  const { rows, tally, total, inWeek } = await parseChat(CHAT, week, members);
+  assert.equal(total, 13);
+  assert.equal(inWeek, 11);
+  const view = rows.map((r) => [r.memberId, r.date, r.time, r.type, r.minutes, r.included, [r.hintLabel, r.withName, r.photoOnly ? '사진만' : ''].filter(Boolean).join(' ')]);
+  assert.deepEqual(view, [
+    ['jw', '2026-12-01', '22:23', '헬스', 100, true, ''],
+    ['hw', '2026-12-02', '', '헬스', 60, true, '수요일'],
+    ['jw', '2026-12-02', '', '헬스', 60, true, '수요일 🐶지은'],
+    ['cj', '2026-12-02', '', '러닝', 30, true, '어제'],
+    ['jw', '2026-12-04', '', '수영', 40, true, '오전'],
+    ['hj', '2026-12-05', '10:00', '', null, false, '사진만'],
+    ['hw', '2026-12-03', '', '요가', 60, true, '목요일'],
+  ]);
+  assert.deepEqual(tally, { jw: 3, hw: 2, cj: 1, hj: 1 });
+  assert.equal(new Set(rows.map((r) => r.source_key)).size, rows.length);
+  assert.ok(rows.every((r) => /^[0-9a-f]{64}$/.test(r.source_key)));
+});
+
+test('이미 있는 기록: 같은 메시지는 등록됨, 같은 일시·운동은 제외, 같은 날 같은 운동은 경고(기본 제외)', async () => {
+  const first = await parseChat(CHAT, week, members);
+  const existing = [
+    { member_id: 'jw', workout_date: '2026-12-01 22:23:00', workout_type: '헬스', source_key: first.rows[0].source_key },
+    { member_id: 'cj', workout_date: '2026-12-02', workout_type: '러닝', source_key: null },
+    { member_id: 'jw', workout_date: '2026-12-04 07:00:00', workout_type: '수영', source_key: null },
+  ];
+  const { rows } = await parseChat(CHAT, week, members, existing);
+  const by = (member, type) => rows.find((r) => r.memberId === member && r.type === type);
+  assert.deepEqual([by('jw', '헬스').imported, by('jw', '헬스').included], [true, false]);
+  assert.deepEqual([by('cj', '러닝').exists, by('cj', '러닝').included], [true, false]);
+  assert.deepEqual([by('jw', '수영').sameDay, by('jw', '수영').included], [true, false]);
+  assert.equal(by('hw', '요가').included, true);
+});

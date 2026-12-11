@@ -1,0 +1,15 @@
+# Cloudflare Pages 설정. 공개해도 되는 값만 둔다. 시크릿은 GitHub environment prod → 배포 때 Pages 시크릿으로 동기화.
+name = "jsog"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+NODE_ENV = "production" # 로컬은 .env(wrangler pages dev 가 자동으로 읽음) 가 development 로 덮는다
+
+[[d1_databases]]
+binding = "DB"
+database_name = "jsog"
+# 첫 배포 워크플로가 D1 을 만들고 id 를 알려 준다. 그 id 로 바꿔 커밋한다(비밀 아님).
+database_id = "946dfc1b-d311-4524-a30f-13d7993a7cc6"
+migrations_dir = "migrations"

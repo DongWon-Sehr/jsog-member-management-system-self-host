@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { issueSession } from '../server/auth.js';
+import { loadEnv } from '../server/env.js';
+import { BINDINGS, ORIGIN, login, makeApp, rpc } from './helpers.js';
+
+const env = loadEnv(BINDINGS);
+
+test('로그인 전: / 는 로그인 화면으로, RPC 는 401, 로그인 화면은 카카오 버튼', async () => {
+  const app = makeApp();
+  const home = await app.request('/');
+  assert.equal(home.status, 302);
+  assert.equal(home.headers.get('location'), '/login');
+  assert.equal((await rpc(app, '', 'apiLoadInitialData')).status, 401);
+  const page = await app.request('/login');
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /action="\/auth\/kakao"/);
+  assert.equal((await app.request('/healthz')).status, 200);
+});
+
+test('처음 로그인한 사람은 SUPER_ADMIN: 앱 화면과 RPC 사용, 내 정보가 온다', async () => {
+  const app = makeApp();
+  const { cb, cookie } = await login(app, '1111');
+  assert.equal(cb.headers.get('location'), '/');
+  const home = await app.request('/', { headers: { cookie } });
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /id="app"/);
+  const r = await rpc(app, cookie, 'apiLoadInitialData');
+  assert.deepEqual(r.body.data.me, { nickname: '닉1111', role: 'SUPER_ADMIN' });
+  // 다시 로그인해도 그대로
+  assert.ok((await login(app, '1111')).cookie);
+});
+
+test('그다음 사람은 승인 대기 → 승인하면 뷰어, 해제하면 바로 막힌다', async () => {
+  const app = makeApp();
+  const admin = (await login(app, '1111')).cookie;
+  const first = await login(app, '2222');
+  assert.equal(first.cb.headers.get('location'), '/login?pending');
+  assert.equal(first.cookie, undefined);
+  assert.match(await (await app.request('/login?pending')).text(), /접근을 요청했습니다/);
+
+  const list = (await rpc(app, admin, 'apiGetAdmins')).body.data;
+  assert.deepEqual(list.map((a) => [a.nickname, a.status, a.role, a.me]), [['닉2222', 'PENDING', 'VIEWER', false], ['닉1111', 'APPROVED', 'SUPER_ADMIN', true]]);
+  assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED')).body.data, true);
+  const viewer = (await login(app, '2222')).cookie;
+  assert.equal((await rpc(app, viewer, 'apiLoadInitialData')).body.data.me.role, 'VIEWER');
+
+  await rpc(app, admin, 'apiSetAdminStatus', '2222', 'REJECTED');
+  assert.equal((await rpc(app, viewer, 'apiGetAllMembers')).status, 401);
+  assert.equal((await login(app, '2222')).cb.headers.get('location'), '/login?rejected');
+  assert.match((await rpc(app, admin, 'apiSetAdminStatus', '1111', 'REJECTED')).body.message, /자기 자신/);
+});
+
+test('뷰어: 조회만, 회원 개인정보·시스템 로그·계정 목록은 받지 못한다', async () => {
+  const app = makeApp();
+  const admin = (await login(app, '1111')).cookie;
+  await login(app, '2222');
+  await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED');
+  const viewer = (await login(app, '2222')).cookie;
+  await rpc(app, admin, 'apiAddMember', '도윤', 'a@b.c', { bank_type: '신한', bank_account: '110' });
+
+  const init = (await rpc(app, viewer, 'apiLoadInitialData')).body.data;
+  assert.equal(init.members[0].name, '도윤');
+  for (const k of ['email', 'bank_type', 'bank_account', 'kakao_plus_id']) assert.equal(k in init.members[0], false, k);
+  assert.deepEqual(init.recentLogs, []);
+  assert.equal('bank_account' in (await rpc(app, viewer, 'apiGetAllMembers')).body.data[0], false);
+  for (const [name, ...args] of [['apiAddMember', 'x', '', {}], ['apiGetRecentLogs', 50], ['apiGetAdmins'], ['apiSetAdminStatus', '1111', 'REJECTED']]) {
+    assert.match((await rpc(app, viewer, name, ...args)).body.message, /보기 전용/, name);
+  }
+  assert.equal((await rpc(app, admin, 'apiGetAllMembers')).body.data[0].bank_account, '110');
+});
+
+test('state 위조·카카오 오류는 로그인 화면으로', async () => {
+  const app = makeApp();
+  const forged = await app.request('/auth/callback/kakao?code=1111&state=x.1.y', { headers: { cookie: 'jsog_oauth_state=x.1.y' } });
+  assert.equal(forged.headers.get('location'), '/login');
+  assert.equal((await login(app, 'boom')).cb.headers.get('location'), '/login?failed');
+});
+
+test('세션 쿠키: 서명 위조·만료·없는 계정은 통하지 않는다', async () => {
+  const app = makeApp();
+  await login(app, '1111');
+  const [, exp, sig] = issueSession('1111', env.appSecret).split('.');
+  assert.equal((await rpc(app, `jsog_session=2222.${exp}.${sig}`, 'apiGetAllMembers')).status, 401);
+  assert.equal((await rpc(app, `jsog_session=${issueSession('1111', env.appSecret, 0)}`, 'apiGetAllMembers')).status, 401);
+  assert.equal((await rpc(app, `jsog_session=${issueSession('3333', env.appSecret)}`, 'apiGetAllMembers')).status, 401);
+});
+
+test('다른 출처의 RPC·로그인 시작·로그아웃은 403, 로그아웃은 쿠키를 지운다', async () => {
+  const app = makeApp();
+  const { cookie } = await login(app);
+  const evil = { origin: 'https://evil.example', cookie };
+  assert.equal((await app.request('/api/rpc/apiGetAllMembers', { method: 'POST', headers: evil, body: '{}' })).status, 403);
+  assert.equal((await app.request('/auth/kakao', { method: 'POST', headers: evil })).status, 403);
+  assert.equal((await app.request('/auth/logout', { method: 'POST', headers: evil })).status, 403);
+  const out = await app.request('/auth/logout', { method: 'POST', headers: { origin: ORIGIN, cookie } });
+  assert.equal(out.headers.get('location'), '/login');
+  assert.match(out.headers.get('set-cookie'), /jsog_session=; Max-Age=0/);
+});
+
+test('없는 RPC 404, 운영 설정 검사', async () => {
+  const app = makeApp();
+  const { cookie } = await login(app);
+  assert.equal((await rpc(app, cookie, 'apiValidatePin', '0000')).status, 404);
+  assert.throws(() => loadEnv({ ...BINDINGS, NODE_ENV: 'production' }), /https:\/\//);
+  assert.throws(() => loadEnv({ ...BINDINGS, APP_SECRET: 'short' }), /APP_SECRET/);
+  assert.equal((await makeApp({ APP_SECRET: '' }).request('/login')).status, 500);
+});
