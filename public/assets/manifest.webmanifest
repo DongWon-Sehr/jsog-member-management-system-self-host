@@ -1,0 +1,15 @@
+{
+  "name": "주삼오공 Admin",
+  "short_name": "주삼오공",
+  "description": "주 3회 오운완 공유방 운영 페이지",
+  "lang": "ko",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f9fafb",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

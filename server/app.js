@@ -2,10 +2,13 @@
 import { executeApi, hasApi } from './api.js';
 import { KakaoOAuth, assertSameOrigin, currentUser, handleAuth } from './auth.js';
 import { loadEnv } from './env.js';
+import { isSuperAdmin } from './services/admin.js';
+import { DEFAULT_VIEW, SUPER_ADMIN_VIEWS, VIEW_PATHS, viewOfPath } from '../src/viewPaths.js';
 
 const MAX_BODY = 1024 * 1024; // 주차 플래너가 한 해(52주) 를 한 번에 보낸다
 const COMMON_HEADERS = { 'Strict-Transport-Security': 'max-age=31536000', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex, nofollow' };
 
+const redirect = (location) => new Response(null, { status: 302, headers: { Location: location, 'Cache-Control': 'no-store' } });
 const text = (status, body) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 
@@ -36,12 +39,18 @@ async function route(app, request, url) {
     await app.db.prepare('SELECT 1').first();
     return text(200, 'ok');
   }
+  // 브라우저·크롤러가 아이콘 링크 없이 찾는 주소
+  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/favicon.ico') return app.assets.fetch(new URL('/assets/favicon-32.png', url));
   const auth = await handleAuth(app, request, url);
   if (auth) return auth;
   const rpc = request.method === 'POST' && url.pathname.match(/^\/api\/rpc\/(\w+)$/);
   if (rpc) return handleRpc(app, request, rpc[1]);
-  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/') {
-    if (!(await currentUser(app, request))) return new Response(null, { status: 302, headers: { Location: '/login' } });
+  const view = viewOfPath(url.pathname);
+  if ((request.method === 'GET' || request.method === 'HEAD') && (url.pathname === '/' || view)) {
+    const user = await currentUser(app, request);
+    if (!user) return redirect('/login');
+    // 메뉴마다 주소가 있다(/dashboard …). 뷰어는 슈퍼어드민 메뉴 주소로 와도 대시보드로
+    if (!view || (SUPER_ADMIN_VIEWS.includes(view) && !isSuperAdmin(user))) return redirect(VIEW_PATHS[DEFAULT_VIEW]);
     const page = await app.assets.fetch(new URL('/', url));
     const res = new Response(page.body, page);
     res.headers.set('Cache-Control', 'no-store'); // 새 배포의 assets 이름(해시)을 바로 따라가게

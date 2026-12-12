@@ -11,10 +11,15 @@ test('로그인 전: / 는 로그인 화면으로, RPC 는 401, 로그인 화면
   const home = await app.request('/');
   assert.equal(home.status, 302);
   assert.equal(home.headers.get('location'), '/login');
+  assert.equal((await app.request('/members')).headers.get('location'), '/login');
   assert.equal((await rpc(app, '', 'apiLoadInitialData')).status, 401);
   const page = await app.request('/login');
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /action="\/auth\/kakao"/);
+  const html = await page.text();
+  assert.match(html, /action="\/auth\/kakao"/);
+  // 카톡 미리보기: 절대 주소의 이미지, 아이콘·매니페스트 링크
+  assert.ok(html.includes(`<meta property="og:image" content="${ORIGIN}/assets/og.png?v=`));
+  assert.match(html, /rel="apple-touch-icon"[\s\S]*rel="manifest"/);
   assert.equal((await app.request('/healthz')).status, 200);
 });
 
@@ -22,9 +27,14 @@ test('처음 로그인한 사람은 SUPER_ADMIN: 앱 화면과 RPC 사용, 내 �
   const app = makeApp();
   const { cb, cookie } = await login(app, '1111');
   assert.equal(cb.headers.get('location'), '/');
-  const home = await app.request('/', { headers: { cookie } });
-  assert.equal(home.status, 200);
-  assert.match(await home.text(), /id="app"/);
+  // / 는 대시보드 주소로, 메뉴 주소마다 앱 화면. 모르는 주소는 404
+  assert.equal((await app.request('/', { headers: { cookie } })).headers.get('location'), '/dashboard');
+  for (const path of ['/dashboard', '/members', '/workouts', '/rewards', '/logs', '/admins']) {
+    const page = await app.request(path, { headers: { cookie } });
+    assert.equal(page.status, 200, path);
+    assert.match(await page.text(), /id="app"/);
+  }
+  assert.equal((await app.request('/nope', { headers: { cookie } })).status, 404);
   const r = await rpc(app, cookie, 'apiLoadInitialData');
   assert.deepEqual(r.body.data.me, { nickname: '닉1111', role: 'SUPER_ADMIN' });
   // 다시 로그인해도 그대로
@@ -44,6 +54,10 @@ test('그다음 사람은 승인 대기 → 승인하면 뷰어, 해제하면 �
   assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED')).body.data, true);
   const viewer = (await login(app, '2222')).cookie;
   assert.equal((await rpc(app, viewer, 'apiLoadInitialData')).body.data.me.role, 'VIEWER');
+  // 뷰어는 슈퍼어드민 메뉴 주소로 와도 대시보드로
+  assert.equal((await app.request('/admins', { headers: { cookie: viewer } })).headers.get('location'), '/dashboard');
+  assert.equal((await app.request('/logs', { headers: { cookie: viewer } })).headers.get('location'), '/dashboard');
+  assert.equal((await app.request('/workouts', { headers: { cookie: viewer } })).status, 200);
 
   await rpc(app, admin, 'apiSetAdminStatus', '2222', 'REJECTED');
   assert.equal((await rpc(app, viewer, 'apiGetAllMembers')).status, 401);

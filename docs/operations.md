@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구 절차  
-**버전:** Draft 0.1  
-**최근작성일:** 2026.12.12 00:45:18  
+**버전:** Draft 0.2  
+**최근작성일:** 2026.12.12 15:07:27  
 **관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 ## 1. 카카오 로그인 설정 (developers.kakao.com)
@@ -65,6 +65,12 @@ GitHub environment `prod` 에 둘 값:
 | 시크릿 | `KAKAO_CLIENT_SECRET` | 1장(켰을 때만) |
 | 변수 | `CF_PAGES_PROJECT` | Pages 프로젝트 이름(예: `jsog`) |
 | 변수 | `APP_ORIGIN` | `https://<운영 도메인>` |
+
+### 아이콘·링크 미리보기
+
+- 파비콘·홈 화면 아이콘·미리보기 이미지는 `public/assets/` 에 있다(`favicon.svg` 가 원본: Phosphor "barbell" bold, 인디고 `#4f46e5`). 홈 화면에 추가하면 `manifest.webmanifest` 의 이름(주삼오공)·아이콘으로 `/dashboard` 가 열린다.
+- 카톡·슬랙 미리보기는 로그인 화면의 og 태그(`server/pages.js`)를 읽는다. 이미지나 문구를 바꾸면 `OG_IMAGE_VERSION` 을 올리고, [카카오 공유 디버거](https://developers.kakao.com/tool/debugger/sharing)에 운영 주소를 넣어 캐시를 초기화한다.
+- 1년 캐시는 이름에 해시가 붙는 빌드 파일(`/assets/app/*`)에만 건다(`public/_headers`). 아이콘처럼 이름이 고정인 파일은 바꾸면 바로 반영된다.
 
 첫 배포가 끝나면 바로 로그인해 슈퍼어드민이 된다(1장). 첫 배포는 D1 을 만들고 경고로 id 를 알려 준다. 그 id 를 `wrangler.toml` 의 `database_id` 에 넣어 커밋한다. 커스텀 도메인은 Pages 프로젝트 → Custom domains 에서 붙이고, 카카오 Redirect URI·`APP_ORIGIN` 을 같은 도메인으로 맞춘다.
 

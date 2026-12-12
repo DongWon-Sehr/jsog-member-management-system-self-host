@@ -33,7 +33,7 @@ ASSET="$(sed -n 's#.*src="\(/assets/[^"]*\.js\)".*#\1#p' dist/index.html)"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "origin: $BASE" "$BASE/api/rpc/apiLoadInitialData")" = 401 ] || fail "세션 없는 RPC 401"
 curl -s -o /dev/null -w '%{redirect_url}' -X POST -H "origin: $BASE" "$BASE/auth/kakao" | grep -q '^https://kauth.kakao.com/oauth/authorize?client_id=smoke-key' || fail "/auth/kakao → 카카오"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE$ASSET")" = 200 ] || fail "$ASSET"
-curl -s -b "$COOKIE" "$BASE/" | grep -q "$ASSET" || fail "로그인 후 / 앱 화면"
+curl -s -b "$COOKIE" "$BASE/dashboard" | grep -q "$ASSET" || fail "로그인 후 /dashboard 앱 화면"
 curl -s -b "$COOKIE" -H "origin: $BASE" -H 'content-type: application/json' -d '{"args":["스모크","",{}]}' "$BASE/api/rpc/apiAddMember" | grep -q '"success":true' || fail "apiAddMember"
 curl -s -b "$COOKIE" -H "origin: $BASE" -H 'content-type: application/json' -d '{"args":[]}' "$BASE/api/rpc/apiLoadInitialData" \
   | grep -q '"activeMemberCount":1' || fail "apiLoadInitialData"

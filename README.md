@@ -21,7 +21,8 @@ npm run smoke           # 실제 런타임 스모크(임시 D1)
 ## 구조
 
 ```
-src/            Vue 화면(GAS 판 그대로). src/gasShim.js 가 google.script.run 을 POST /api/rpc/<이름> 으로 잇는다
+src/            Vue 화면(GAS 판 그대로). src/gasShim.js 가 google.script.run 을 POST /api/rpc/<이름> 으로 잇는다. src/viewPaths.js = 메뉴별 주소(서버와 같이 씀)
+public/assets/  파비콘·홈 화면 아이콘·manifest·링크 미리보기 이미지(og.png). 빌드 파일은 dist/assets/app/
 server/         Pages Functions: app.js(라우터) auth.js(카카오 로그인) api.js(RPC = GAS WebAppController, 권한 검사) services/(GAS 서비스의 D1 판 + admin.js 계정 승인)
 functions/      Pages 진입점([[path]].js → server/app.js)
 migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름)
@@ -35,4 +36,5 @@ test/           node:test (node:sqlite 위의 D1 대역)
 - **카카오 챗봇 웹훅** (`doPost /kakao`)은 옮기지 않았다(로그상 호출 0건).
 - **운동 기록 일괄 저장** 은 한 트랜잭션이다. 슈퍼패스 규칙 위반이면 기록도 쓰지 않는다(GAS 판은 기록만 쓰고 횟수 갱신에서 실패했다).
 - **카톡 대화 가져오기** (2.1.0): 운동 기록 탭에서 단톡방 내보내기 CSV 로 그 주 인증을 뽑아 검수 후 등록한다. 자세한 것은 [operations.md](docs/operations.md#카톡-대화로-운동-기록-가져오기).
+- **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/logs` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/logs`·`/admins` 로 오면 `/dashboard` 로 보낸다.
 - 날짜는 KST 벽시계 문자열로 저장한다(`YYYY-MM-DD`, `YYYY-MM-DD HH:mm:ss`). 화면이 받는 모양은 GAS 와 같다.

@@ -37,7 +37,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { VIEW_PATHS, DEFAULT_VIEW, viewOfPath } from './viewPaths.js';
 import LayoutHeader from './components/LayoutHeader.vue';
 import GlobalDialog from './components/GlobalDialog.vue';
 import { useStore } from './composables/useStore';
@@ -67,6 +68,15 @@ const components = {
 };
 
 const activeComponent = computed(() => components[currentView.value]);
+
+// 메뉴 ↔ 주소: 메뉴를 바꾸면 주소에 남기고(뒤로 가기·새로고침·링크 공유), 뒤로 가기는 메뉴를 되돌린다
+watch(currentView, (view) => {
+  const path = VIEW_PATHS[view] || VIEW_PATHS[DEFAULT_VIEW];
+  if (window.location.pathname !== path) history.pushState(null, '', path);
+});
+const onPopState = () => { currentView.value = viewOfPath(window.location.pathname) ?? DEFAULT_VIEW; };
+window.addEventListener('popstate', onPopState);
+onUnmounted(() => window.removeEventListener('popstate', onPopState));
 
 const startLoadingAnimation = () => {
   let index = 0;

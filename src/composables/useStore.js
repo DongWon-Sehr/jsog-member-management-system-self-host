@@ -1,4 +1,5 @@
 import { ref, reactive, computed } from 'vue';
+import { DEFAULT_VIEW, viewOfPath } from '../viewPaths.js';
 
 const members = ref([]);
 
@@ -41,7 +42,8 @@ const dashboardSummary = reactive({
 });
 const isLoading = ref(false);
 const loadingText = ref('데이터를 불러오는 중입니다... 🚀');
-const currentView = ref('Dashboard');
+// 첫 화면은 주소로 정한다(/members → 회원 관리). 주소 동기화는 App.vue
+const currentView = ref(viewOfPath(window.location.pathname) ?? DEFAULT_VIEW);
 const selectedWeekId = ref(null);
 // 로그인한 계정 { nickname, role: 'SUPER_ADMIN' | 'VIEWER' } (apiLoadInitialData.me)
 const me = ref(null);

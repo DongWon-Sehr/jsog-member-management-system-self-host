@@ -9,5 +9,6 @@ const pkg = JSON.parse(readFileSync('./package.json', 'utf-8'));
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [vue()],
-  build: { outDir: 'dist', emptyOutDir: true },
+  // 빌드 파일(이름에 해시)은 assets/app/ 에: 1년 캐시는 여기만(public/_headers). public/assets/ 의 아이콘·미리보기는 이름이 고정이라 기본 캐시
+  build: { outDir: 'dist', emptyOutDir: true, assetsDir: 'assets/app' },
 });

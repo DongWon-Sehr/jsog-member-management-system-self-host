@@ -17,18 +17,45 @@ const NOTICES = {
   failed: '카카오 로그인에 실패했습니다. 다시 시도해 주세요.',
 };
 
-/** notice: 'pending' | 'rejected' | 'failed' | null (고정 문구만, 요청 값은 화면에 넣지 않는다). */
-export function loginHtml({ notice = null } = {}) {
+const TITLE = '주삼오공 Admin';
+const DESCRIPTION = '주 3회 오운완 공유방 운영 페이지: 회원·운동 인증·슈퍼패스·리워드를 한곳에서. 승인된 운영진만 들어올 수 있어요.';
+// 미리보기 이미지를 바꾸면 이 값을 올리고 카카오 공유 디버거에서 캐시를 지운다
+const OG_IMAGE_VERSION = '1';
+
+/**
+ * notice: 'pending' | 'rejected' | 'failed' | null (고정 문구만, 요청 값은 화면에 넣지 않는다).
+ * origin: 링크 미리보기(카톡·슬랙)의 절대 주소. 로그인 전 / 는 여기로 오므로 미리보기 태그는 이 화면에 둔다.
+ */
+export function loginHtml({ notice = null, origin = '' } = {}) {
   const text = NOTICES[notice];
   return `<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>로그인 · 주삼오공 Admin</title>
+<title>로그인 · ${TITLE}</title>
+<meta name="description" content="${DESCRIPTION}" />
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+<link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+<link rel="manifest" href="/assets/manifest.webmanifest" />
+<meta name="theme-color" content="#4f46e5" />
+<meta name="apple-mobile-web-app-title" content="주삼오공" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="${TITLE}" />
+<meta property="og:title" content="${TITLE}" />
+<meta property="og:description" content="${DESCRIPTION}" />
+<meta property="og:url" content="${origin}/" />
+<meta property="og:image" content="${origin}/assets/og.png?v=${OG_IMAGE_VERSION}" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="${TITLE}: 주 3회 오운완 공유방 운영 페이지" />
+<meta property="og:locale" content="ko_KR" />
+<meta name="twitter:card" content="summary_large_image" />
 <style>
   body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #f9fafb; color: #1f2937; font-family: Inter, system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif; }
   main { width: min(360px, calc(100% - 32px)); background: #fff; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,.08); padding: 40px 28px; text-align: center; }
+  .logo { display: block; margin: 0 auto 16px; }
   h1 { margin: 0 0 8px; font-size: 22px; font-weight: 900; }
   h1 span { color: #4f46e5; }
   p.sub { margin: 0 0 28px; color: #9ca3af; font-size: 14px; }
@@ -40,6 +67,7 @@ export function loginHtml({ notice = null } = {}) {
 </head>
 <body>
 <main>
+  <img class="logo" src="/assets/favicon.svg" alt="" width="56" height="56" />
   <h1>주삼오공 <span>Admin</span></h1>
   <p class="sub">승인된 계정만 들어올 수 있습니다.</p>
   <form method="post" action="/auth/kakao"><button type="submit">카카오 로그인</button></form>
