@@ -31,11 +31,11 @@
           <button @click="fetchRewards" :disabled="isLoading" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0" title="로그 새로고침">
             <i class="ph-bold ph-arrows-clockwise text-gray-500 text-xl" :class="{ 'animate-spin': isLoading }"></i>
           </button>
-          <button @click="isRecommendationOpen = true" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-white border border-indigo-200 text-indigo-600 rounded-xl hover:bg-indigo-50 transition-all shadow-sm active:scale-95 shrink-0">
+          <button v-if="isSuperAdmin" @click="isRecommendationOpen = true" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-white border border-indigo-200 text-indigo-600 rounded-xl hover:bg-indigo-50 transition-all shadow-sm active:scale-95 shrink-0">
             <i class="ph-bold ph-magic-wand text-lg"></i>
             <span class="font-black text-sm whitespace-nowrap">추천 받기</span>
           </button>
-          <button @click="openAddModal" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 active:scale-95 shrink-0">
+          <button v-if="isSuperAdmin" @click="openAddModal" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 active:scale-95 shrink-0">
             <i class="ph-bold ph-plus text-lg"></i>
             <span class="font-black text-sm whitespace-nowrap">지급 등록</span>
           </button>
@@ -159,7 +159,7 @@ import ModalRewardRecommendation from '../components/ModalRewardRecommendation.v
 import { downloadCsvFile, todayStamp } from '../composables/useCsv';
 import { useScreenshot } from '../composables/useScreenshot';
 
-const { memberMap, rewards } = useStore();
+const { memberMap, rewards, isSuperAdmin } = useStore();
 const { alert, confirm } = useDialog();
 
 const isLoading = ref(false);

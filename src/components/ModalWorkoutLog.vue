@@ -24,7 +24,7 @@
           </div>
 
           <!-- Main Scrollable Body -->
-          <div class="flex-1 overflow-y-auto bg-white">
+          <fieldset :disabled="readOnly" class="flex-1 min-w-0 min-h-0 overflow-y-auto bg-white border-0 p-0 m-0">
             <!-- Top Sections (Note & Add) -->
             <div class="p-4 sm:p-6 pb-0 space-y-4 sm:space-y-6">
               <!-- Weekly Note Section -->
@@ -65,7 +65,7 @@
               </div>
 
               <!-- Add New Log Form -->
-              <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100 shadow-inner">
+              <div v-if="!readOnly" class="bg-gray-50 p-4 rounded-2xl border border-gray-100 shadow-inner">
                 <h4 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
                   <i class="ph-bold ph-plus-circle text-indigo-500"></i>
                   새 운동 기록 추가
@@ -202,7 +202,7 @@
 
                     <!-- Delete Button -->
                     <div class="absolute right-2 top-2 sm:relative sm:right-auto sm:top-auto sm:col-span-1 sm:text-right flex justify-end">
-                      <button @click="deleteLogLocal(log.id)" class="p-2 sm:p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl sm:rounded-lg opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all">
+                      <button v-if="!readOnly" @click="deleteLogLocal(log.id)" class="p-2 sm:p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl sm:rounded-lg opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all">
                         <i class="ph-bold ph-trash text-base sm:text-sm"></i>
                       </button>
                     </div>
@@ -210,14 +210,14 @@
                 </div>
               </div>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Footer (Static) -->
           <div class="px-4 sm:px-6 py-3.5 sm:py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3 shrink-0">
             <button @click="close" class="px-6 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl font-bold shadow-sm hover:bg-gray-50 transition-all disabled:opacity-50 text-sm">
               닫기
             </button>
-            <button @click="saveBatch" :disabled="isProcessing || !hasChanges || hasDuplicates" class="px-8 py-2.5 bg-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all disabled:opacity-50 text-sm">
+            <button v-if="!readOnly" @click="saveBatch" :disabled="isProcessing || !hasChanges || hasDuplicates" class="px-8 py-2.5 bg-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all disabled:opacity-50 text-sm">
               저장하기
             </button>
           </div>
@@ -247,7 +247,9 @@ useScrollLock(toRef(props, 'isOpen'));
 
 const emit = defineEmits(['close']);
 
-const { memberMap, workoutRecords, workoutLogs } = useStore();
+const { memberMap, workoutRecords, workoutLogs, isSuperAdmin } = useStore();
+// 뷰어는 보기만: 추가·삭제·저장은 숨기고 나머지 입력은 fieldset 으로 막는다(서버도 거부한다)
+const readOnly = computed(() => !isSuperAdmin.value);
 const { alert, confirm } = useDialog();
 
 const isProcessing = ref(false);

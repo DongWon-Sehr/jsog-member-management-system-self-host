@@ -38,7 +38,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { VIEW_PATHS, DEFAULT_VIEW, viewOfPath } from './viewPaths.js';
+import { VIEW_PATHS, DEFAULT_VIEW, SUPER_ADMIN_VIEWS, viewOfPath } from './viewPaths.js';
 import LayoutHeader from './components/LayoutHeader.vue';
 import GlobalDialog from './components/GlobalDialog.vue';
 import { useStore } from './composables/useStore';
@@ -51,7 +51,7 @@ import Rewards from './views/RewardView.vue';
 import Logs from './views/LogView.vue';
 import Admins from './views/AdminView.vue';
 
-const { members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, systemLogs, dashboardSummary, isLoading, loadingText, LOADING_PHRASES, currentView, me } = useStore();
+const { members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, systemLogs, dashboardSummary, isLoading, loadingText, LOADING_PHRASES, currentView, me, isSuperAdmin } = useStore();
 const { call } = useGas();
 
 const phraseInterval = ref(null);
@@ -74,6 +74,10 @@ watch(currentView, (view) => {
   const path = VIEW_PATHS[view] || VIEW_PATHS[DEFAULT_VIEW];
   if (window.location.pathname !== path) history.pushState(null, '', path);
 });
+// 뷰어는 슈퍼어드민 메뉴로 못 간다(대시보드의 회원 바로가기 등 화면 안 이동 포함). me 가 오기 전엔 판단하지 않는다
+watch([currentView, me], ([view]) => {
+  if (me.value && !isSuperAdmin.value && SUPER_ADMIN_VIEWS.includes(view)) currentView.value = DEFAULT_VIEW;
+}, { immediate: true });
 const onPopState = () => { currentView.value = viewOfPath(window.location.pathname) ?? DEFAULT_VIEW; };
 window.addEventListener('popstate', onPopState);
 onUnmounted(() => window.removeEventListener('popstate', onPopState));

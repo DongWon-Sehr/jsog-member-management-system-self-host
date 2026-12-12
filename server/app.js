@@ -39,8 +39,9 @@ async function route(app, request, url) {
     await app.db.prepare('SELECT 1').first();
     return text(200, 'ok');
   }
-  // 브라우저·크롤러가 아이콘 링크 없이 찾는 주소
-  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/favicon.ico') return app.assets.fetch(new URL('/assets/favicon-32.png', url));
+  // 브라우저·크롤러가 아이콘 링크 없이 찾는 주소(iOS 는 홈 화면 추가 때 /apple-touch-icon*.png 도 찾는다)
+  const ROOT_ICONS = { '/favicon.ico': '/assets/favicon-32.png', '/apple-touch-icon.png': '/assets/apple-touch-icon.png', '/apple-touch-icon-precomposed.png': '/assets/apple-touch-icon.png' };
+  if ((request.method === 'GET' || request.method === 'HEAD') && ROOT_ICONS[url.pathname]) return app.assets.fetch(new URL(ROOT_ICONS[url.pathname], url));
   const auth = await handleAuth(app, request, url);
   if (auth) return auth;
   const rpc = request.method === 'POST' && url.pathname.match(/^\/api\/rpc\/(\w+)$/);

@@ -38,10 +38,11 @@ export function loginHtml({ notice = null, origin = '' } = {}) {
 <meta name="description" content="${DESCRIPTION}" />
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
 <link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png" />
-<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png?v=2" />
 <link rel="manifest" href="/assets/manifest.webmanifest" />
 <meta name="theme-color" content="#4f46e5" />
 <meta name="apple-mobile-web-app-title" content="주삼오공" />
+<meta name="mobile-web-app-capable" content="yes" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="${TITLE}" />
 <meta property="og:title" content="${TITLE}" />
