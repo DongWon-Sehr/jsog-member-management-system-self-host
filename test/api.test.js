@@ -84,6 +84,22 @@ test('슈퍼패스는 회원당 월 1회: 위반이면 아무것도 쓰지 않�
   assert.equal((await call('apiGetRecentLogs', 10)).data.some((l) => l.action === 'apiBatchSaveWorkoutLogs_ERROR'), true);
 });
 
+test('슈퍼패스는 그 주 운동 1회 이상일 때만', async () => {
+  const { app, call } = await setup();
+  const m = addMember(app.raw, { name: '하늘' });
+  addWeek(app.raw);
+  const log = { workout_date: '2026-05-05 07:00', workout_type: '러닝', duration_minutes: 30 };
+  assert.match((await call('apiUpdateWorkoutCount', m, 2026, 5, 1, 0, true, '')).message, /운동 1회 이상부터/);
+  assert.match((await call('apiBatchUpdateWorkoutCounts', [{ memberId: m, year: 2026, month: 5, weekNumber: 1, count: 0, superPass: true }])).message, /운동 1회 이상부터/);
+  assert.match((await call('apiBatchSaveWorkoutLogs', m, 2026, 5, 1, [], [], [], '', true)).message, /운동 1회 이상부터/);
+  // 기록을 넣으면서 쓰면 된다
+  assert.equal((await call('apiBatchSaveWorkoutLogs', m, 2026, 5, 1, [log], [], [], '', true)).success, true);
+  // 남은 기록을 다 지우면서 슈퍼패스를 그대로 두면 거부, 같이 끄면 된다
+  const [saved] = (await call('apiGetAllWorkoutLogs')).data;
+  assert.match((await call('apiBatchSaveWorkoutLogs', m, 2026, 5, 1, [], [], [saved.id], '', null)).message, /운동 1회 이상부터/);
+  assert.equal((await call('apiBatchSaveWorkoutLogs', m, 2026, 5, 1, [], [], [saved.id], '', false)).success, true);
+});
+
 test('기록 단건 추가·삭제는 횟수를 ±1, 리워드 CRUD, 초기 데이터 대시보드 합계', async () => {
   const { app, call } = await setup();
   const m = addMember(app.raw);
@@ -112,7 +128,7 @@ test('카톡 가져오기: 같은 메시지·같은 일시·운동은 건너뛰�
   const jw = addMember(app.raw, { name: '민수' });
   const hw = addMember(app.raw, { name: '지은' });
   addWeek(app.raw);
-  await call('apiUpdateWorkoutCount', jw, 2026, 5, 1, 0, true, '메모');
+  await call('apiUpdateWorkoutCount', jw, 2026, 5, 1, 1, true, '메모');
   const k = (n) => String(n).repeat(64).slice(0, 64);
   const rows = [
     { memberId: jw, workout_date: '2026-05-04 07:00', workout_type: '헬스', duration_minutes: 60, source_key: k(1) },

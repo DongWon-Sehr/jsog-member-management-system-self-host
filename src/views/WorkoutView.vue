@@ -391,6 +391,10 @@ const toggleSuperPass = async (record) => {
   const weekData = currentWeekData.value;
 
   if (newValue) {
+    if (!(record.count >= 1)) {
+      await alert({ title: '사용 불가', message: '슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있습니다.', isDanger: true });
+      return;
+    }
     const alreadyUsed = workoutRecords.value.find(r => 
       r.member_id === record.memberId &&
       String(r.year) === String(weekData.year) &&

@@ -30,6 +30,8 @@ const CHAT = csv([
 test('운동 글 파싱: 종류·분, 잡담은 아님', () => {
   assert.deepEqual(parseCertification('헬스2시간'), { type: '헬스', minutes: 120, doubt: '' });
   assert.deepEqual(parseCertification('헬스2시'), { type: '헬스', minutes: 120, doubt: '' });
+  assert.deepEqual(parseCertification('헬스2시란'), { type: '헬스', minutes: 120, doubt: '' });
+  assert.deepEqual(parseCertification('헬스 2시에'), { type: '헬스', minutes: null, doubt: '' });
   assert.deepEqual(parseCertification('러닝 한시반!'), { type: '러닝', minutes: 90, doubt: '' });
   assert.deepEqual(parseCertification('2시에 헬스 60분'), { type: '헬스', minutes: 60, doubt: '' });
   assert.deepEqual(parseCertification('요가 1.5시간'), { type: '요가', minutes: 90, doubt: '' });

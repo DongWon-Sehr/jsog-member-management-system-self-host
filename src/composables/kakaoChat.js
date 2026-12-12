@@ -92,8 +92,8 @@ function classifyFromText(text) {
 export function parseCertification(rawMessage) {
   if (rawMessage.includes('\n')) return null;
   let text = rawMessage.trim().replace(TRAILING_JUNK_RE, '');
-  // 글 끝의 "헬스2시", "두시반" 은 시간(시각이면 "2시에", "7시 헬스" 처럼 끝에 오지 않는다)
-  text = text.replace(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*시(?=\s*반?$)/, '$1시간');
+  // 글 끝의 "헬스2시", "두시반", 오타 "헬스2시란" 은 시간. 시각은 "2시에", "7시쯤", "7시 헬스" 처럼 쓴다
+  text = text.replace(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*시(\s*반|[가-힣](?<![에쯤경]))?$/, (_, n, tail) => `${n}시간${tail?.includes('반') ? ' 반' : ''}`);
   for (const [word, digit] of Object.entries(KOREAN_HOURS)) text = text.replace(new RegExp(`${word}\\s*시간`, 'g'), `${digit}시간`);
   text = text.replace(/[뷴븐]/g, '분');
   // 날짜 표현은 분류를 헷갈리게 하므로 떼고 본다(목요일 → '목', 12/10 → 숫자)
