@@ -110,7 +110,7 @@ export async function handleAuth(app, request, url) {
   if (get && path === '/login') {
     if (await currentUser(app, request)) return redirect('/');
     const notice = ['pending', 'rejected', 'failed'].find((k) => url.searchParams.has(k)) || null;
-    return sendHtml(200, loginHtml({ notice }));
+    return sendHtml(200, loginHtml({ notice, origin: env.appOrigin }));
   }
 
   if (post && path === '/auth/kakao') {

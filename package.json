@@ -1,6 +1,6 @@
 {
   "name": "jsog-member-management-system-self-host",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "engines": {
