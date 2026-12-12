@@ -32,9 +32,9 @@ test/           node:test (node:sqlite 위의 D1 대역)
 
 ## GAS 판과 다른 점
 
-- **인증** : GAS 는 URL 만 알면 누구나 열 수 있었다. 이제 카카오 로그인 + 앱 안 승인. 뷰어에게는 회원 이메일·계좌번호를 보내지 않고 시스템 로그·관리자 탭을 가린다. 쓰지 않던 PIN 화면(ModalAuth·ModalSettings)은 뺐다.
+- **인증** : GAS 는 URL 만 알면 누구나 열 수 있었다. 이제 카카오 로그인 + 앱 안 승인. 뷰어는 대시보드·운동 기록·리워드만 읽기 전용으로 보고(회원 관리·시스템 로그·관리자 메뉴 없음), 회원 이메일·계좌번호는 받지 않는다. 쓰지 않던 PIN 화면(ModalAuth·ModalSettings)은 뺐다.
 - **카카오 챗봇 웹훅** (`doPost /kakao`)은 옮기지 않았다(로그상 호출 0건).
 - **운동 기록 일괄 저장** 은 한 트랜잭션이다. 슈퍼패스 규칙 위반이면 기록도 쓰지 않는다(GAS 판은 기록만 쓰고 횟수 갱신에서 실패했다).
 - **카톡 대화 가져오기** (2.1.0): 운동 기록 탭에서 단톡방 내보내기 CSV 로 그 주 인증을 뽑아 검수 후 등록한다. 자세한 것은 [operations.md](docs/operations.md#카톡-대화로-운동-기록-가져오기).
-- **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/logs` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/logs`·`/admins` 로 오면 `/dashboard` 로 보낸다.
+- **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/logs` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/members`·`/logs`·`/admins` 로 오면 `/dashboard` 로 보낸다.
 - 날짜는 KST 벽시계 문자열로 저장한다(`YYYY-MM-DD`, `YYYY-MM-DD HH:mm:ss`). 화면이 받는 모양은 GAS 와 같다.

@@ -8,8 +8,8 @@ export const VIEW_PATHS = {
   Admins: '/admins',
 };
 
-/** 슈퍼어드민만 여는 메뉴(뷰어가 주소로 들어오면 대시보드로 보낸다). */
-export const SUPER_ADMIN_VIEWS = ['Logs', 'Admins'];
+/** 슈퍼어드민만 여는 메뉴(뷰어에게 숨기고, 주소로 들어오면 대시보드로 보낸다). */
+export const SUPER_ADMIN_VIEWS = ['Members', 'Logs', 'Admins'];
 
 export const DEFAULT_VIEW = 'Dashboard';
 

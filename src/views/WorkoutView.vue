@@ -75,7 +75,7 @@
             </button>
           </div>
 
-          <button @click="isPlannerOpen = true" class="p-2.5 text-gray-400 hover:text-indigo-600 rounded-xl hover:bg-indigo-50 transition-all active:scale-95 border border-transparent hover:border-indigo-100" title="연간 주차 셋업">
+          <button v-if="isSuperAdmin" @click="isPlannerOpen = true" class="p-2.5 text-gray-400 hover:text-indigo-600 rounded-xl hover:bg-indigo-50 transition-all active:scale-95 border border-transparent hover:border-indigo-100" title="연간 주차 셋업">
             <i class="ph-bold ph-gear text-xl"></i>
           </button>
 
@@ -171,7 +171,8 @@
             <span class="lg:hidden text-[10px] font-black text-gray-400 uppercase w-20 shrink-0">슈퍼패스</span>
             <button 
               @click.stop="toggleSuperPass(record)"
-              class="relative block h-7 w-12 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none shadow-inner"
+              :disabled="!isSuperAdmin"
+              class="relative block h-7 w-12 flex-shrink-0 cursor-pointer disabled:cursor-default rounded-full transition-colors duration-200 ease-in-out focus:outline-none shadow-inner"
               :class="record.superPass ? 'bg-indigo-600' : 'bg-gray-200'"
             >
               <span 
@@ -387,6 +388,7 @@ const toggleStatusFilter = (value) => {
 };
 
 const toggleSuperPass = async (record) => {
+  if (!isSuperAdmin.value) return;
   const newValue = !record.superPass;
   const weekData = currentWeekData.value;
 

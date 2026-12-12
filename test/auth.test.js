@@ -21,6 +21,8 @@ test('로그인 전: / 는 로그인 화면으로, RPC 는 401, 로그인 화면
   assert.ok(html.includes(`<meta property="og:image" content="${ORIGIN}/assets/og.png?v=`));
   assert.match(html, /rel="apple-touch-icon"[\s\S]*rel="manifest"/);
   assert.equal((await app.request('/healthz')).status, 200);
+  // iOS 가 링크 없이 찾는 홈 화면 아이콘 주소
+  assert.equal((await app.request('/apple-touch-icon.png')).status, 200);
 });
 
 test('처음 로그인한 사람은 SUPER_ADMIN: 앱 화면과 RPC 사용, 내 정보가 온다', async () => {
@@ -54,9 +56,10 @@ test('그다음 사람은 승인 대기 → 승인하면 뷰어, 해제하면 �
   assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED')).body.data, true);
   const viewer = (await login(app, '2222')).cookie;
   assert.equal((await rpc(app, viewer, 'apiLoadInitialData')).body.data.me.role, 'VIEWER');
-  // 뷰어는 슈퍼어드민 메뉴 주소로 와도 대시보드로
+  // 뷰어는 슈퍼어드민 메뉴(회원 관리·시스템 로그·관리자) 주소로 와도 대시보드로
   assert.equal((await app.request('/admins', { headers: { cookie: viewer } })).headers.get('location'), '/dashboard');
   assert.equal((await app.request('/logs', { headers: { cookie: viewer } })).headers.get('location'), '/dashboard');
+  assert.equal((await app.request('/members', { headers: { cookie: viewer } })).headers.get('location'), '/dashboard');
   assert.equal((await app.request('/workouts', { headers: { cookie: viewer } })).status, 200);
 
   await rpc(app, admin, 'apiSetAdminStatus', '2222', 'REJECTED');

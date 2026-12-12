@@ -12,14 +12,14 @@
           <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-indigo-50/30">
             <div class="flex items-center gap-3">
               <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl">
-                <i class="ph-bold text-xl" :class="isEditMode ? 'ph-pencil-simple' : 'ph-gift'"></i>
+                <i class="ph-bold text-xl" :class="isEditMode && !readOnly ? 'ph-pencil-simple' : 'ph-gift'"></i>
               </div>
-              <h3 class="text-xl font-bold text-gray-900">{{ isEditMode ? '리워드 정보 수정' : '리워드 지급 등록' }}</h3>
+              <h3 class="text-xl font-bold text-gray-900">{{ readOnly ? '리워드 정보' : isEditMode ? '리워드 정보 수정' : '리워드 지급 등록' }}</h3>
             </div>
           </div>
 
-          <!-- Main Body -->
-          <div class="p-6 space-y-5">
+          <!-- Main Body (뷰어는 보기만) -->
+          <fieldset :disabled="readOnly" class="p-6 space-y-5 min-w-0 border-0 m-0">
             <!-- Member Selection -->
             <div class="space-y-1.5">
               <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">지급 대상 회원</label>
@@ -58,24 +58,26 @@
             <!-- Description -->
             <div class="space-y-1.5">
               <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">상세 내용</label>
-              <textarea 
+              <!-- 뷰어: 막힌 textarea 는 스크롤이 안 돼 긴 설명이 잘린다. 글로 다 보여 준다 -->
+              <p v-if="readOnly" class="w-full px-4 py-3 bg-gray-50 rounded-2xl font-bold text-gray-900 whitespace-pre-wrap break-words">{{ form.description || '-' }}</p>
+              <textarea v-else
                 v-model="form.description"
                 rows="2"
                 placeholder="지급 사유를 입력하세요"
                 class="w-full px-4 py-3 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-900 transition-all resize-none"
               ></textarea>
             </div>
-          </div>
+          </fieldset>
 
           <!-- Footer -->
           <div class="px-6 py-6 bg-gray-50/50 flex gap-3">
-            <button v-if="isEditMode" @click="remove" :disabled="isProcessing" class="px-4 py-3.5 bg-white border border-red-200 text-red-500 rounded-2xl font-black shadow-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50" title="삭제">
+            <button v-if="isEditMode && !readOnly" @click="remove" :disabled="isProcessing" class="px-4 py-3.5 bg-white border border-red-200 text-red-500 rounded-2xl font-black shadow-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50" title="삭제">
               <i class="ph-bold ph-trash text-lg"></i>
             </button>
             <button @click="close" class="flex-1 py-3.5 bg-white border border-gray-200 text-gray-600 rounded-2xl font-black shadow-sm hover:bg-gray-100 transition-all active:scale-95">
               닫기
             </button>
-            <button @click="save" :disabled="isProcessing || !isValid" class="flex-1 py-3.5 bg-indigo-600 text-white rounded-2xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50">
+            <button v-if="!readOnly" @click="save" :disabled="isProcessing || !isValid" class="flex-1 py-3.5 bg-indigo-600 text-white rounded-2xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50">
               {{ isEditMode ? '수정 완료' : '지급하기' }}
             </button>
           </div>
@@ -102,7 +104,9 @@ const props = defineProps({
 useScrollLock(toRef(props, 'isOpen'));
 
 const emit = defineEmits(['close', 'save', 'delete']);
-const { activeMembers } = useStore();
+const { activeMembers, isSuperAdmin } = useStore();
+// 뷰어는 내용만 본다: 입력은 fieldset 으로 막고 저장·삭제 버튼은 숨긴다(서버도 거부한다)
+const readOnly = computed(() => !isSuperAdmin.value);
 const { alert } = useDialog();
 
 const form = reactive({
