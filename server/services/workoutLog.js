@@ -47,7 +47,16 @@ export async function batchSaveWorkoutLogs(db, memberId, year, month, weekNumber
     .bind(text(memberId), num(year), num(month), num(weekNumber))
     .first();
   const newSuperPass = superPass === undefined || superPass === null ? existing?.super_pass === 1 : toBoolean(superPass);
-  if (newSuperPass) await assertSuperPassAvailable(db, memberId, year, month, weekNumber);
+  if (newSuperPass) {
+    // 저장 뒤 그 주 횟수: 주 범위가 있으면 남는 기록 + 추가분, 없으면 기존 횟수에서 계산
+    const after = week
+      ? num((await db
+          .prepare('SELECT COUNT(*) AS n FROM workout_logs WHERE member_id = ? AND substr(workout_date, 1, 10) BETWEEN ? AND ? AND id NOT IN (SELECT value FROM json_each(?))')
+          .bind(text(memberId), week.start_date, week.end_date, JSON.stringify(deletes))
+          .first())?.n) + adds.length
+      : num(existing?.count) + adds.length - deletes.length;
+    await assertSuperPassAvailable(db, memberId, year, month, weekNumber, after);
+  }
 
   const ts = nowKst();
   const added = adds.map((l) => newLog(memberId, l, ts));

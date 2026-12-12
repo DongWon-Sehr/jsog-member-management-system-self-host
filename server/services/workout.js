@@ -9,8 +9,12 @@ export const getAllRecords = async (db) => (await rows(db.prepare('SELECT * FROM
 export const getRecordsByWeek = async (db, year, month, weekNumber) =>
   (await rows(db.prepare('SELECT * FROM workout_records WHERE year = ? AND month = ? AND week_number = ? ORDER BY rowid').bind(num(year), num(month), num(weekNumber)))).map(toRecord);
 
-/** 슈퍼패스는 회원당 한 달에 한 번: 같은 달 다른 주에 이미 썼으면 거부. */
-export async function assertSuperPassAvailable(db, memberId, year, month, weekNumber) {
+/** 슈퍼패스는 그 주 운동 1회 이상일 때, 회원당 한 달에 한 번: 같은 달 다른 주에 이미 썼으면 거부. */
+export async function assertSuperPassAvailable(db, memberId, year, month, weekNumber, count) {
+  if (num(count) < 1) {
+    const name = (await getMemberById(db, memberId))?.name || memberId;
+    throw new Error(`[슈퍼패스 정책 위반] ${name} 멤버는 ${month}-${weekNumber}주차 운동 기록이 없습니다. 슈퍼패스는 운동 1회 이상부터 쓸 수 있습니다.`);
+  }
   const used = await db
     .prepare('SELECT week_number FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number <> ? AND super_pass = 1 LIMIT 1')
     .bind(text(memberId), num(year), num(month), num(weekNumber))
@@ -36,7 +40,7 @@ export function upsertRecordStatement(db, { memberId, year, month, weekNumber, c
 }
 
 export async function updateWorkoutCount(db, memberId, year, month, weekNumber, count, superPass = false, note = '') {
-  if (toBoolean(superPass)) await assertSuperPassAvailable(db, memberId, year, month, weekNumber);
+  if (toBoolean(superPass)) await assertSuperPassAvailable(db, memberId, year, month, weekNumber, count);
   await upsertRecordStatement(db, { memberId, year, month, weekNumber, count, superPass, note }).run();
 }
 
@@ -45,7 +49,7 @@ export async function batchUpdateWorkoutCounts(db, recordsArray) {
   const inPayload = {};
   for (const r of list) {
     if (!toBoolean(r.superPass)) continue;
-    await assertSuperPassAvailable(db, r.memberId, r.year, r.month, r.weekNumber);
+    await assertSuperPassAvailable(db, r.memberId, r.year, r.month, r.weekNumber, r.count);
     const key = `${r.memberId}_${r.year}_${r.month}`;
     if (inPayload[key]) {
       const name = (await getMemberById(db, r.memberId))?.name || r.memberId;
