@@ -18,7 +18,8 @@ const NOTICES = {
 };
 
 const TITLE = '주삼오공 Admin';
-const DESCRIPTION = '주 3회 오운완 공유방 운영 페이지: 회원·운동 인증·슈퍼패스·리워드를 한곳에서. 승인된 운영진만 들어올 수 있어요.';
+// 카톡 미리보기는 설명을 한 줄(20자 남짓)만 보여 준다
+const DESCRIPTION = '주 3회 오운완 공유방 운영 페이지';
 // 미리보기 이미지를 바꾸면 이 값을 올리고 카카오 공유 디버거에서 캐시를 지운다
 const OG_IMAGE_VERSION = '1';
 
