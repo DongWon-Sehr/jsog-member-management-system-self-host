@@ -40,15 +40,15 @@ export const WORKOUT_TYPES = [
   ['걷기', ['걷기', '산책', '워킹', '플로깅', '등산', '하이킹', '트래킹', '트레킹', '스텝밀']],
   ['요가', ['요가', '하타', '빈야사', '아쉬탕가']],
   ['클라이밍', ['클라이밍', '클밍', '볼더링', '클라이민', '망클']],
-  ['수영', ['수영', '아쿠아']],
+  ['수영', ['수영', '아쿠아', '다이빙']],
   ['사이클', ['자전거', '사이클', '싸이클', '스피닝', '라이딩', '자장구', '따릉이']],
-  ['필라테스', ['필라테스', '필테']],
+  ['필라테스', ['필라테스', '필테', '필리테스']],
   ['크로스핏', ['크로스핏', '크핏', '크오스핏', '서킷']],
   ['테니스', ['테니스', '새태', '밤테', '금밤태']],
   ['SNPE', ['snpe']],
   ['F45', ['f45']],
   ['점핑', ['점핑']],
-  ['헬스', ['헬스', '핼스', '헹스', '웨이트', 'pt', '피티', '하체', '상체', '어깨', '가슴', '등', '머신', '로잉', '홈트', '기구', '근력', '유산소', '인클라인', '복근', '전신', '천계', '천국의계단']],
+  ['헬스', ['헬스', '핼스', '헹스', '헬사', '피트니스', '웨이트', 'pt', '피티', '하체', '상체', '어깨', '가슴', '등', '머신', '로잉', '홈트', '기구', '근력', '유산소', '인클라인', '복근', '전신', '천계', '천국의계단']],
   ['스쿼시', ['스쿼시']], ['배드민턴', ['배드민턴']], ['풋살', ['풋살', '축구']], ['농구', ['농구']],
   ['발레', ['발레']], ['댄스', ['춤', '댄스', '줌바']], ['골프', ['골프']], ['탁구', ['탁구']],
   ['볼링', ['볼링']], ['스케이트', ['스케이트', '스키']],
@@ -61,6 +61,7 @@ const CHATTER_RE = /인정|쳐주|해주시|예정|담에|측정|끝난|계신|�
 const VERB_TAIL_RE = /\s*(했|하|탔|뛰|걸|찍|밟|타)\S{0,8}$/;
 const VERB_TYPE = [[/걸/, '걷기'], [/뛰/, '러닝'], [/탔/, '사이클']];
 const TRAILING_JUNK_RE = /[^가-힣A-Za-z0-9)]+$/;
+export const UNKNOWN_TYPE = '기타(알수없음)';
 const KOREAN_HOURS = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 };
 const DURATION_RE = /(?:(\d+(?:\.\d+)?)\s*(?:시간|h|H)\s*(?:(\d{1,3})\s*분)?|(\d{1,3})\s*분)\s*(반)?/;
 
@@ -76,36 +77,47 @@ function classifyFromText(text) {
   const trimmed = text.trim();
   const verb = VERB_TAIL_RE.exec(trimmed);
   const stripped = trimmed.replace(VERB_TAIL_RE, '').replace(/[.,~!/()]+/g, ' ').trim();
-  const type = classifyWorkout(stripped);
+  // 동사 꼬리 떼기가 단어 속 글자를 먹을 수 있어("하타요가"의 '하') 원문으로도 본다
+  const type = classifyWorkout(stripped) ?? classifyWorkout(trimmed.replace(/[.,~!/()]+/g, ' '));
   if (type) return type;
   if (verb) return VERB_TYPE.find(([p]) => p.test(verb[1]))?.[1] ?? null;
   return null;
 }
 
-/** 한 줄 인증 글 → { type, minutes|null }, 인증이 아니면 null. */
+/**
+ * 한 줄 인증 글 → { type, minutes|null, doubt }, 인증이 아니면 null.
+ * 시간(분)을 적었으면 긴 글·잡담 같은 글도 후보로 올리고 doubt 에 이유를 남긴다(검수 때 지운다).
+ * 시간이 없으면 짧고 잡담이 아닌 글만 본다(운동 낱말만으로는 대화와 구분이 안 된다).
+ */
 export function parseCertification(rawMessage) {
-  if (rawMessage.includes('\n') || rawMessage.length > 60) return null;
+  if (rawMessage.includes('\n')) return null;
   let text = rawMessage.trim().replace(TRAILING_JUNK_RE, '');
+  // 글 끝의 "헬스2시", "두시반" 은 시간(시각이면 "2시에", "7시 헬스" 처럼 끝에 오지 않는다)
+  text = text.replace(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*시(?=\s*반?$)/, '$1시간');
   for (const [word, digit] of Object.entries(KOREAN_HOURS)) text = text.replace(new RegExp(`${word}\\s*시간`, 'g'), `${digit}시간`);
   text = text.replace(/[뷴븐]/g, '분');
   // 날짜 표현은 분류를 헷갈리게 하므로 떼고 본다(목요일 → '목', 12/10 → 숫자)
   text = text.replace(DATE_PHRASE_RE, ' ');
-  if (CHATTER_RE.test(text)) return null;
+  const chatter = CHATTER_RE.test(text) || rawMessage.length > 60;
   const duration = DURATION_RE.exec(text);
-  if (duration) {
-    const total = Math.round((duration[1] ? Number(duration[1]) : 0) * 60 + Number(duration[2] || duration[3] || 0) + (duration[4] ? 30 : 0));
-    const type = classifyFromText(text.slice(0, duration.index) + ' ' + text.slice(duration.index + duration[0].length));
-    if (!type) return null;
-    return { type, minutes: total >= 5 && total <= 300 ? total : null };
+  if (!duration) {
+    const type = chatter ? null : classifyFromText(text);
+    return type ? { type, minutes: null, doubt: '' } : null;
   }
-  const type = classifyFromText(text);
-  return type ? { type, minutes: null } : null;
+  const total = Math.round((duration[1] ? Number(duration[1]) : 0) * 60 + Number(duration[2] || duration[3] || 0) + (duration[4] ? 30 : 0));
+  const rest = text.slice(0, duration.index) + ' ' + text.slice(duration.index + duration[0].length);
+  const type = classifyFromText(rest);
+  const minutes = total >= 5 && total <= 300 ? total : null;
+  const doubts = [];
+  if (!type) doubts.push('종류 모름');
+  if (chatter || (!type && (total < 20 || rest.replace(/[^가-힣A-Za-z]/g, '').length > 8))) doubts.push('대화일 수 있음');
+  return { type: type || UNKNOWN_TYPE, minutes, doubt: doubts.join(' · ') };
 }
 
 // ---- 날짜 표현 ----
 
 const WEEKDAYS = '일월화수목금토';
-const DATE_PHRASE_RE = /(어제|그제|그저께|[일월화수목금토](?:요일|욜)|\d{1,2}\s*[/.]\s*\d{1,2}|\d{1,2}\s*월\s*\d{1,2}\s*일|오전|아침|새벽|점심|낮에|아까)(?:에|에는|꺼|거|것)?/g;
+const DATE_PHRASE_RE = /(어제|그제|그저께|[일월화수목금토](?:요일|욜)|\d{1,2}\s*[/.]\s*\d{1,2}(?![\d.]*\s*(?:시|h|H|분))|\d{1,2}\s*월\s*\d{1,2}\s*일|오전|아침|새벽|점심|낮에|아까)(?:에|에는|꺼|거|것)?/g;
 
 /** 'YYYY-MM-DD' + n일 (시간대 영향 없게 UTC 로 계산). */
 export const addDays = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
@@ -135,6 +147,14 @@ export function dateHint(text, postedDate, week) {
   }
   if ((m = /오전|아침|새벽|점심|낮에|아까/.exec(text))) return { date: postedDate, label: m[0] };
   return null;
+}
+
+/** "수목 헬스", "월수금" 처럼 요일을 붙여 쓴 여러 날 → [{ date, label }] (2일 이상, 주 안만). 아니면 []. */
+export function multiDayHints(text, postedDate, week) {
+  const m = /(?<![가-힣])([일월화수목금토]{2,4})(?:요일|욜)?(?![가-힣])/.exec(text);
+  if (!m || new Set(m[1]).size !== m[1].length) return [];
+  const days = [...m[1]].map((d) => ({ date: addDays(postedDate, -((weekdayOf(postedDate) - WEEKDAYS.indexOf(d) + 7) % 7)), label: m[1] }));
+  return days.every((d) => d.date >= week.start_date && d.date <= week.end_date) ? days : [];
 }
 
 // ---- 사람 ----
@@ -241,15 +261,20 @@ export async function parseChat(text, week, members, existingLogs = []) {
       const postedDate = m.Date.slice(0, 10);
       const nearby = msgs.filter((o) => o !== m && !o.cert && !isPhoto(o.Message) && !o.Message.includes('\n') && o.ms >= m.ms - HINT_BEFORE_MS && o.ms <= m.ms + HINT_AFTER_MS);
       const hint = dateHint(m.Message, postedDate, week) || nearby.map((o) => dateHint(o.Message, postedDate, week)).find(Boolean) || null;
-      candidates.push({ m, user, member, photoOnly, hint });
-      if (m.cert) for (const buddy of mentionedMembers(m.Message, members, member)) candidates.push({ m, user, member: buddy, photoOnly, hint, with: member?.name || user });
+      // "수목 50분 헬스" 는 수·목 이틀치: 날마다 한 행
+      const days = m.cert ? multiDayHints(m.Message, postedDate, week) : [];
+      for (const h of days.length ? days : [hint]) {
+        const day = days.length ? h.date : '';
+        candidates.push({ m, user, member, photoOnly, hint: h, day });
+        if (m.cert) for (const buddy of mentionedMembers(m.Message, members, member)) candidates.push({ m, user, member: buddy, photoOnly, hint: h, day, with: member?.name || user });
+      }
     }
   }
 
   const rows = [];
-  for (const { m, user, member, photoOnly, hint, with: withName } of candidates.sort((a, b) => a.m.ms - b.m.ms)) {
-    // 함께 운동한 사람 행은 같은 메시지라도 회원마다 따로 등록되도록 키에 회원을 붙인다
-    const sourceKey = await sha256(`${m.Date}\n${m.User}\n${m.Message}${withName ? `\n${member.id}` : ''}`);
+  for (const { m, user, member, photoOnly, hint, day, with: withName } of candidates.sort((a, b) => a.m.ms - b.m.ms)) {
+    // 함께 운동한 사람·여러 날 행은 같은 메시지라도 따로 등록되도록 키에 회원·날짜를 붙인다
+    const sourceKey = await sha256(`${m.Date}\n${m.User}\n${m.Message}${withName ? `\n${member.id}` : ''}${day ? `\n${day}` : ''}`);
     const date = hint ? hint.date : m.Date.slice(0, 10);
     const time = hint ? '' : m.Date.slice(11, 16);
     const type = m.cert?.type || '';
@@ -266,6 +291,7 @@ export async function parseChat(text, week, members, existingLogs = []) {
       time,
       type,
       minutes: m.cert?.minutes ?? null,
+      doubt: m.cert?.doubt || '',
       message: m.Message,
       postedAt: m.Date,
       ms: m.ms,

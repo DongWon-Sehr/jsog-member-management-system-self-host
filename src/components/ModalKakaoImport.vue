@@ -32,7 +32,7 @@
       <template v-else>
         <div class="px-6 pt-4 pb-3 border-b border-gray-100 space-y-3">
           <p class="text-xs font-bold text-gray-500">
-            전체 대화 {{ meta.total.toLocaleString() }}건 중 이 주차 {{ meta.inWeek }}건 → 운동 후보 <b class="text-gray-800">{{ rows.length }}</b>건.
+            전체 대화 {{ meta.total.toLocaleString() }}건 중 이 주차 {{ meta.inWeek }}건 → 운동 후보 <b class="text-gray-800">{{ rows.length }}</b>건<template v-if="doubtCount">, 그중 <b class="text-amber-700">확인 필요 {{ doubtCount }}건</b></template>.
             <span class="text-gray-400">시간이 빈 행은 "어제·목요일·오전에"처럼 날짜만 알 수 있는 경우입니다.</span>
           </p>
           <!-- Per-member tally check -->
@@ -86,6 +86,7 @@
                   <span v-if="row.withName" class="badge bg-violet-50 text-violet-700">함께: {{ row.withName }} 글</span>
                   <span v-if="row.photoOnly" class="badge bg-amber-50 text-amber-700">사진만</span>
                   <span v-if="!row.memberId" class="badge bg-red-50 text-red-600">회원 모름</span>
+                  <span v-if="row.doubt" class="badge bg-amber-50 text-amber-700">확인 필요: {{ row.doubt }}</span>
                 </div>
               </div>
               <button @click="duplicateRow(row)" class="p-1.5 text-gray-300 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg shrink-0" title="한 글에 운동이 둘이면 복제해서 나누기"><i class="ph-bold ph-copy"></i></button>
@@ -140,6 +141,7 @@ const weekDates = computed(() => Array.from({ length: 7 }, (_, i) => {
 }).filter(d => d.value <= props.weekData.end_date));
 
 const selected = computed(() => (rows.value || []).filter(r => r.included));
+const doubtCount = computed(() => (rows.value || []).filter(r => r.doubt).length);
 const problemOf = (r) => !r.memberId || !r.type || !(r.minutes > 0) || !r.date;
 const problemCount = computed(() => selected.value.filter(problemOf).length);
 
@@ -185,7 +187,7 @@ const duplicateRow = async (row) => {
   const base = row.parentKey || row.source_key;
   const siblings = rows.value.filter(r => (r.parentKey || r.source_key) === base).length;
   const source_key = await sha256(`${base}#${siblings}`);
-  rows.value.splice(rows.value.indexOf(row) + 1, 0, { ...row, id: source_key, source_key, parentKey: base, imported: false, exists: false, sameDay: false, included: true, type: '', minutes: null });
+  rows.value.splice(rows.value.indexOf(row) + 1, 0, { ...row, id: source_key, source_key, parentKey: base, imported: false, exists: false, sameDay: false, doubt: '', included: true, type: '', minutes: null });
 };
 
 const reset = () => { rows.value = null; tally.value = null; parseError.value = ''; };

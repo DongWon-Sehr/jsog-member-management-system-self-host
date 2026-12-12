@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dateHint, memberMatcher, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
+import { dateHint, memberMatcher, multiDayHints, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
 
 const members = [
   { id: 'jw', name: '😾민수' },
@@ -28,10 +28,19 @@ const CHAT = csv([
 ]);
 
 test('운동 글 파싱: 종류·분, 잡담은 아님', () => {
-  assert.deepEqual(parseCertification('헬스2시간'), { type: '헬스', minutes: 120 });
-  assert.deepEqual(parseCertification('우면산 등산 1시간'), { type: '등산', minutes: 60 });
-  assert.deepEqual(parseCertification('헬스 60븐'), { type: '헬스', minutes: 60 });
-  assert.deepEqual(parseCertification('필라테스'), { type: '필라테스', minutes: null });
+  assert.deepEqual(parseCertification('헬스2시간'), { type: '헬스', minutes: 120, doubt: '' });
+  assert.deepEqual(parseCertification('헬스2시'), { type: '헬스', minutes: 120, doubt: '' });
+  assert.deepEqual(parseCertification('러닝 한시반!'), { type: '러닝', minutes: 90, doubt: '' });
+  assert.deepEqual(parseCertification('2시에 헬스 60분'), { type: '헬스', minutes: 60, doubt: '' });
+  assert.deepEqual(parseCertification('요가 1.5시간'), { type: '요가', minutes: 90, doubt: '' });
+  assert.deepEqual(parseCertification('하타요가 70분'), { type: '요가', minutes: 70, doubt: '' });
+  assert.deepEqual(parseCertification('월욜 운동 50분'), { type: '기타(알수없음)', minutes: 50, doubt: '종류 모름' });
+  assert.deepEqual(parseCertification('프리다이빙 강습 2시간'), { type: '수영', minutes: 120, doubt: '' });
+  assert.equal(parseCertification('5분 더 하고 올게요').doubt, '종류 모름 · 대화일 수 있음');
+  assert.equal(parseCertification('그래도 운동 30분 하셨으면 카운팅 하시죠').doubt, '종류 모름 · 대화일 수 있음');
+  assert.deepEqual(parseCertification('우면산 등산 1시간'), { type: '등산', minutes: 60, doubt: '' });
+  assert.deepEqual(parseCertification('헬스 60븐'), { type: '헬스', minutes: 60, doubt: '' });
+  assert.deepEqual(parseCertification('필라테스'), { type: '필라테스', minutes: null, doubt: '' });
   assert.equal(parseCertification('오늘 날씨 좋네요'), null);
   assert.equal(parseCertification('환급 계좌 알려주세요'), null);
 });
@@ -86,4 +95,15 @@ test('이미 있는 기록: 같은 메시지는 등록됨, 같은 일시·운동
   assert.deepEqual([by('cj', '러닝').exists, by('cj', '러닝').included], [true, false]);
   assert.deepEqual([by('jw', '수영').sameDay, by('jw', '수영').included], [true, false]);
   assert.equal(by('hw', '요가').included, true);
+});
+
+test('여러 날 한 번에: "수목" 은 수·목 이틀, 주 밖이 섞이면 무시', async () => {
+  const wk = { start_date: '2026-11-30', end_date: '2026-12-06' };
+  assert.deepEqual(multiDayHints('수목 50분 헬스', '2026-12-04', wk).map((d) => d.date), ['2026-12-02', '2026-12-03']);
+  assert.deepEqual(multiDayHints('수요일 헬스', '2026-12-04', wk), []);
+  assert.deepEqual(multiDayHints('헬스 수목', '2026-11-30', wk), []); // 지난주 수·목
+  const csv = 'Date,User,Message\n"2026-12-04 18:35:00","🐶지은","수목 50분 헬스"\n';
+  const { rows } = await parseChat(csv, wk, [{ id: 'hw', name: '🐶지은' }]);
+  assert.deepEqual(rows.map((r) => [r.date, r.time, r.minutes, r.included]), [['2026-12-02', '', 50, true], ['2026-12-03', '', 50, true]]);
+  assert.notEqual(rows[0].source_key, rows[1].source_key);
 });
