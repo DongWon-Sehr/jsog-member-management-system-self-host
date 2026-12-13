@@ -83,7 +83,7 @@
             <i class="ph-bold ph-chat-circle-text text-gray-500 text-xl"></i>
           </button>
 
-          <button @click="takeScreenshot" :disabled="!currentWeekData" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50" title="스크린샷 저장">
+          <button @click="takeScreenshot" :disabled="!currentWeekData" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50" title="이미지 복사">
             <i class="ph-bold ph-camera text-gray-500 text-xl"></i>
           </button>
 
