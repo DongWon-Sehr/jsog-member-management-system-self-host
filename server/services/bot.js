@@ -20,6 +20,9 @@ const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 const weekHeader = (week) => `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
 
+// 운동인증 폼 양식(라벨·순서·예시값) — R.help 안내와 R.formGuide 실패 예시가 같은 문자열을 쓴다.
+const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분', '- 운동종류: 헬스', '- 운동시간: 70분', '- 운동버디: @민수'];
+
 const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
@@ -43,21 +46,16 @@ const R = {
   help: (bot) =>
     [
       '📋 인증봇 사용법 (명령은 / 로 시작해요)',
-      `• 운동 인증: @${bot} /운동인증 (다음 줄에 운동일시/운동종류/운동시간 라벨)`,
+      '',
+      '[운동 인증] 아래 양식을 복사해 보내세요',
+      ...formLines(bot),
+      '',
       `• 내 기록: @${bot} /내기록`,
       `• 인증 취소: @${bot} /인증취소 (내 최근 인증 1건)`,
       `• 슈퍼패스: @${bot} /슈퍼패스`,
     ].join('\n'),
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
-  formGuide: (bot) =>
-    [
-      '⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:',
-      `@${bot} /운동인증`,
-      '- 운동일시: 8시40분',
-      '- 운동종류: 헬스',
-      '- 운동시간: 70분',
-      '- 운동버디: @민수',
-    ].join('\n'),
+  formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
   whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
 };
 
@@ -194,7 +192,7 @@ async function run(db, ctx) {
     case 'list': {
       const logs = await weekLogs(W, me.id);
       const body = logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join('\n') : '이번 주 기록이 없어요.';
-      return `${weekHeader(week)}\n${me.name} 님의 기록\n\n${body}`;
+      return `${weekHeader(week)}\n\n${body}`; // @발신자 프리픽스가 이미 붙으므로 "님의 기록" 줄은 뺀다(중복)
     }
     case 'cancel':
       // 타인 멘션 거부: 보낸 사람이 아닌 회원을 멘션하면 취소 불가(자기 멘션·멘션 없음은 정상)
@@ -221,13 +219,35 @@ function nearestPast(date, time, posted) {
   return past.length ? past[past.length - 1] : time;
 }
 
+/** 요일/날짜 힌트 없는 맨 시각: 지난 24시간(오늘·어제) 중 AM/PM 고려해 가장 가까운 과거 datetime. 어제 같은 시각은 항상 과거라 past 는 비지 않는다. */
+function nearestPastDT(time, ambiguous, posted) {
+  const H = Number(time.slice(0, 2));
+  const hhs = ambiguous ? [H, (H + 12) % 24] : [H];
+  const today = posted.slice(0, 10);
+  const cands = [];
+  for (const off of [0, -1]) {
+    const d = addDays(today, off);
+    for (const h of hhs) cands.push(`${d} ${String(h).padStart(2, '0')}${time.slice(2)}:00`);
+  }
+  const past = cands.filter((c) => c <= posted).sort();
+  return past[past.length - 1];
+}
+
 /** 날짜·시각 표현 → { rest, multi, dates: ['YYYY-MM-DD[ HH:mm:ss]'] }. 표현이 없으면 dates 는 빈 배열. 주 밖이면 실패 답장. */
 function whenOf({ week, ctx }, text) {
   const { time, rest, ambiguous } = clockTime(text);
   const postedDate = ctx.posted.slice(0, 10);
   const days = multiDayHints(rest, postedDate, week).map((d) => d.date); // 요일은 이번 주 안으로 고정
   const hint = days.length ? null : dateHint(rest, postedDate, ANY_WEEK);
-  const dates = days.length ? days : hint ? [hint.date] : time ? [postedDate] : [];
+  // 맨 시각(요일/날짜 힌트 없음): 지난 24시간 중 가장 가까운 과거 — 자정 넘어 전날 저녁 인증을 어제로 넘긴다.
+  if (!days.length && !hint && time) {
+    const dt = nearestPastDT(time, ambiguous, ctx.posted);
+    const d = dt.slice(0, 10);
+    if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
+    if (d < week.start_date || d > postedDate) fail(R.range(week));
+    return { rest, multi: false, dates: [dt] }; // dt 는 이미 ≤ posted
+  }
+  const dates = days.length ? days : hint ? [hint.date] : [];
   const at = (d) => (ambiguous ? nearestPast(d, time, ctx.posted) : time); // 모호한 시각은 날짜별로 가까운 과거
   for (const d of dates) {
     if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
