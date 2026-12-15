@@ -153,7 +153,7 @@ test('파싱: + 는 1회, 구분 없는 여러 운동·횟수·모르는 종류�
   assert.equal(count(B), 2);
 
   assert.equal(await reg(C, '클밍 2시간 춤', '3시간'), `@${C}\n⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요`);
-  assert.equal(await reg(C, '요가', '2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 예) @인증봇 /운동인증 요가 60분`);
+  assert.equal(await reg(C, '요가', '2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 자세히는 @인증봇 /도움`);
   assert.match(await reg(C, '뜨개질', '60분'), /^@[^\n]+\n⚠️ 운동 종류를 모르겠어요: "뜨개질 60분"/);
   assert.match(await reg(C, '헬스', '많이'), /^@[^\n]+\n⚠️ 운동 시간을 찾지 못했어요/);
   assert.equal(logs(C).length, 0);
