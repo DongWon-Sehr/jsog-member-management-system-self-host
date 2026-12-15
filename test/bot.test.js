@@ -578,15 +578,15 @@ test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같
   // 0회면 거부
   assert.equal(await send(A, '/슈퍼패스'), `@${A}\n⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.`);
 
-  // 1회 이상이면 사용 완료(super_pass=1, 🎫 집계표)
+  // 1회 이상이면 사용 완료(super_pass=1, 회원 행에 (슈퍼패스) 표시된 집계표)
   await reg(A, '헬스', '70분', { at: at('2026-12-16 07:00:00') });
   const r = await send(A, '/슈퍼패스');
   assert.equal(sp(A), 1);
-  assert.match(r, /🎫 슈퍼패스 사용 완료/);
-  assert.match(line(r, A), /🎫/);
+  assert.doesNotMatch(r, /🎫/);
+  assert.match(line(r, A), /\(슈퍼패스\)/);
 
   // 멱등: 다시 써도 사용 완료
-  assert.match(await send(A, '/슈퍼패스'), /🎫 슈퍼패스 사용 완료/);
+  assert.match(line(await send(A, '/슈퍼패스'), A), /\(슈퍼패스\)/);
   assert.equal(sp(A), 1);
 
   // 같은 달 다른 주(2주차)에 이미 썼으면 거부

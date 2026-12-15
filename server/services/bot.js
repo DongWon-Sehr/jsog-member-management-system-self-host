@@ -46,7 +46,6 @@ const R = {
   cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
   superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
-  superPassDone: '🎫 슈퍼패스 사용 완료',
   help: (bot) =>
     [
       '📋 인증봇 사용법 (명령은 / 로 시작해요)',
@@ -431,7 +430,7 @@ async function edit(W, n, body, buddyNames) {
 
 /**
  * 보낸 사람의 이번 주 슈퍼패스 사용 처리(super_pass=1). batchSaveWorkoutLogs 가 assertSuperPassAvailable 로
- * "그 주 1회 이상 + 월 1회" 를 검사해 throw 할 수 있다. 실패는 사유만, 성공은 🎫 집계표(이미 썼어도 멱등).
+ * "그 주 1회 이상 + 월 1회" 를 검사해 throw 할 수 있다. 실패는 사유만, 성공은 (슈퍼패스) 표시된 집계표(이미 썼어도 멱등).
  */
 async function superpass(W) {
   const { db, me, week } = W;
@@ -443,7 +442,7 @@ async function superpass(W) {
     if (m.includes('이미')) fail(R.superPassUsed);
     fail(m.replace(/^\[슈퍼패스 정책 위반\]\s*/, ''));
   }
-  return tally(W, new Map([[me.id, ' 🎫']]), [R.superPassDone]);
+  return tally(W, new Map([[me.id, ' (슈퍼패스)']]), []);
 }
 
 /** 집계표(4-1): 회원들이 복붙하던 양식 그대로라 lastTally 가 읽는다. notes 는 첫 줄 아래에 붙인다. */
