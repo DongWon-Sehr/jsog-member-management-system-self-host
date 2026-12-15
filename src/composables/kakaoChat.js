@@ -231,11 +231,28 @@ export function stripMentions(text) {
   return { names, rest };
 }
 
-/** 'HH:mm' 시각 → { time, rest }. "7시" 는 운동 시간("헬스2시" = 2시간)으로 읽으므로 시각으로 보지 않는다. */
+const CLOCK_RE = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/;
+const MERIDIEM = { 오전: 0, 새벽: 0, 아침: 0, 오후: 12, 저녁: 12, 밤: 12, 낮: 12, 점심: 12 };
+// 한글 시각. "헬스2시"(2시간)는 글자에 붙어 있어(lookbehind) 안 잡고, "2시간"도 시(?!간) 로 뺀다
+const KO_CLOCK_RE = /(오전|오후|새벽|아침|저녁|밤|낮|점심)?\s*(?<![가-힣:\d])([01]?\d|2[0-3])\s*시(?!간)(?:\s*반|\s*([0-5]?\d)\s*분)?/;
+const cut = (text, m) => `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim();
+
+/**
+ * 시각 → { time:'HH:MM', rest, ambiguous }. 콜론(20:40)·한글("오후 8시40분", "저녁 7시", "8시반", "8시") 모두.
+ * 오전/오후/저녁/아침/낮 등 수식어가 없는 1~12시는 ambiguous=true(AM/PM 모호) → whenOf 가 기준시각으로 해석한다.
+ * "헬스2시"(=2시간)처럼 운동 시간은 시각으로 보지 않는다.
+ */
 export function clockTime(text) {
-  const m = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/.exec(text);
-  if (!m) return { time: '', rest: text };
-  return { time: `${m[1].padStart(2, '0')}:${m[2]}`, rest: `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim() };
+  const c = CLOCK_RE.exec(text);
+  if (c) return { time: `${c[1].padStart(2, '0')}:${c[2]}`, rest: cut(text, c), ambiguous: false };
+  const m = KO_CLOCK_RE.exec(text);
+  if (!m) return { time: '', rest: text, ambiguous: false };
+  const h = Number(m[2]);
+  const min = m[0].includes('반') ? 30 : Number(m[3] || 0);
+  const mer = m[1] ? MERIDIEM[m[1]] : null;
+  const ambiguous = mer === null && h >= 1 && h <= 12;
+  const hour = mer === null ? h % 24 : (h % 12) + mer; // 수식어 있으면 그 말대로 12→24
+  return { time: `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`, rest: cut(text, m), ambiguous };
 }
 
 /**
