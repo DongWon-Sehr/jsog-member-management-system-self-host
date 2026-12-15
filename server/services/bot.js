@@ -11,7 +11,7 @@ import { nowKst, num, rows, toDateString } from '../util.js';
 const RATE_LIMIT = 5; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
-const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status' };
+const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass' };
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
@@ -34,7 +34,19 @@ const R = {
   buddy: (names) => `ℹ️ ${names}님이 이미 함께 등록했어요`,
   noLog: (n, bot) => `⚠️ ${n ? `${n}번 ` : '이번 주 '}기록이 없어요. @${bot} 내역 으로 확인해 주세요.`,
   editOne: (bot) => `⚠️ 수정은 한 건씩 해 주세요. 예) @${bot} 수정 헬스 60분`,
-  help: (bot) => `사용법: @${bot} 헬스 70분 · @${bot} 취소 · @${bot} 수정 헬스 60분 · @${bot} 내역 · @${bot} 현황`,
+  cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
+  superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
+  superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
+  superPassDone: '🎫 슈퍼패스 사용 완료',
+  help: (bot) =>
+    [
+      '📋 인증봇 사용법',
+      `• 운동 인증: @${bot} /운동인증  (또는 "@${bot} 헬스 70분")`,
+      `• 내 기록: @${bot} /내기록`,
+      `• 인증 취소: @${bot} /인증취소  (내 최근 인증 1건)`,
+      `• 슈퍼패스: @${bot} /슈퍼패스`,
+      `• 구조화 폼: 운동일시 / 운동종류 / 운동시간 라벨로도 인증돼요`,
+    ].join('\n'),
   whenFailed: '⏱️ 일시 해석 실패 → 전송시각 사용',
 };
 
@@ -131,9 +143,10 @@ async function run(db, ctx) {
   const buddyNames = names.filter((n) => n !== bot.name);
   const form = parseCertForm(message); // 구조화 인증 폼(운동종류·운동시간 라벨)
   const [word, ...words] = rest.split(' ');
+  const cmd = word.replace(/^\//, ''); // 슬래시 커맨드: 선행 '/' 1개 제거(/인증취소 → 인증취소)
   const nm = /^(\d+)번?$/.exec(words[0] ?? ''); // '취소 2' · '취소 2번' 둘 다
   const n = nm ? Number(nm[1]) : null;
-  ctx.command = COMMANDS[word] ?? (form || (rest && !message.includes('\n')) ? 'register' : 'help');
+  ctx.command = COMMANDS[cmd] ?? (form || (rest && !message.includes('\n')) ? 'register' : 'help');
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
     case 'register':
@@ -143,9 +156,13 @@ async function run(db, ctx) {
       return logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join(' ') : '이번 주 기록이 없어요.';
     }
     case 'cancel':
+      // 타인 멘션 거부: 보낸 사람이 아닌 회원을 멘션하면 취소 불가(자기 멘션·멘션 없음은 정상)
+      if (buddyNames.some((name) => { const m = match(name); return m && m.id !== me.id; })) fail(R.cancelOther(bot.name));
       return cancel(W, n);
     case 'edit':
       return edit(W, n, (n === null ? words : words.slice(1)).join(' '), buddyNames);
+    case 'superpass':
+      return superpass(W);
     case 'status':
       return tally(W);
     default:
@@ -237,7 +254,8 @@ async function register(W, body, buddyNames, form) {
   const buddyNote = skippedBy.size ? [R.buddy([...skippedBy].map((id) => W.members.find((m) => m.id === id)?.name ?? '').join('·'))] : [];
   // 본인이 보낸 기록이 buddy-skip 이 아닌데도 하나도 안 들어갔으면(= 같은 분·종류 중복 또는 같은 메시지 재전송) 안내
   const dupNote = fresh.some((it) => it.memberId === me.id) && !added.some((l) => l.member_id === me.id) ? [R.dup] : [];
-  if (!added.length) return tally(W, new Map(), [...notes, ...(dupNote.length ? dupNote : buddyNote.length ? buddyNote : [R.exists])]);
+  // 본인 인증이 새로 안 들어갔으면(중복·전부 skip) 집계표 없이 사유만 답장한다
+  if (!added.length) return [...notes, ...(dupNote.length ? dupNote : buddyNote.length ? buddyNote : [R.exists])].join('\n');
   const marks = new Map();
   for (const m of targets) {
     const mine = added.filter((l) => l.member_id === m.id);
@@ -338,6 +356,23 @@ async function edit(W, n, body, buddyNames) {
   return tally(W, new Map([[W.me.id, ' ✅']]));
 }
 
+/**
+ * 보낸 사람의 이번 주 슈퍼패스 사용 처리(super_pass=1). batchSaveWorkoutLogs 가 assertSuperPassAvailable 로
+ * "그 주 1회 이상 + 월 1회" 를 검사해 throw 할 수 있다. 실패는 사유만, 성공은 🎫 집계표(이미 썼어도 멱등).
+ */
+async function superpass(W) {
+  const { db, me, week } = W;
+  try {
+    await batchSaveWorkoutLogs(db, me.id, week.year, week.month, week.week_number, [], [], [], null, true);
+  } catch (err) {
+    const m = String(err.message);
+    if (m.includes('운동 기록이 없')) fail(R.superPassNoWork);
+    if (m.includes('이미')) fail(R.superPassUsed);
+    fail(m.replace(/^\[슈퍼패스 정책 위반\]\s*/, ''));
+  }
+  return tally(W, new Map([[me.id, ' 🎫']]), [R.superPassDone]);
+}
+
 /** 집계표(4-1): 회원들이 복붙하던 양식 그대로라 lastTally 가 읽는다. notes 는 첫 줄 아래에 붙인다. */
 async function tally({ db, bot, week, members }, marks = new Map(), notes = []) {
   const counts = new Map((await getRecordsByWeek(db, week.year, week.month, week.week_number)).map((r) => [r.member_id, r.count]));
@@ -349,7 +384,8 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
   return [
     `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`,
     ...notes,
-    `- 인증: @${bot} 헬스 70분 · 취소: @${bot} 취소 · 내 기록: @${bot} 내역`,
+    `- 인증: @${bot} 헬스 70분  또는  @${bot} /운동인증`,
+    `- 내 기록: @${bot} /내기록 · 취소: @${bot} /인증취소 · 슈퍼패스: @${bot} /슈퍼패스`,
     '',
     ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}`),
   ].join('\n');
