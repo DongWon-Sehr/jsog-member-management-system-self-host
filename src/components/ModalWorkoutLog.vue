@@ -23,8 +23,9 @@
             </div>
           </div>
 
-          <!-- Main Scrollable Body -->
-          <fieldset :disabled="readOnly" class="flex-1 min-w-0 min-h-0 overflow-y-auto bg-white border-0 p-0 m-0">
+          <!-- Main Scrollable Body (div handles scroll/flex; fieldset only disables inputs) -->
+          <div class="flex-1 min-w-0 min-h-0 overflow-y-auto bg-white">
+          <fieldset :disabled="readOnly" class="border-0 p-0 m-0 min-w-0">
             <!-- Top Sections (Note & Add) -->
             <div class="p-4 sm:p-6 pb-0 space-y-4 sm:space-y-6">
               <!-- Weekly Note Section -->
@@ -211,6 +212,7 @@
               </div>
             </div>
           </fieldset>
+          </div>
 
           <!-- Footer (Static) -->
           <div class="px-4 sm:px-6 py-3.5 sm:py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3 shrink-0">
