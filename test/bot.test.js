@@ -283,6 +283,29 @@ test('한글 시각: 맨 시각은 가까운 과거, 오전/오후 수식어는 
   assert.equal(logs(B).filter((l) => l.workout_type === '헬스').length, 0);
 });
 
+test('자정 이후 맨 시각: 지난 24시간 중 가장 가까운 과거(전날 저녁으로 넘김), 진짜 지난주는 마감', async () => {
+  const { send, logs } = setup();
+  const form = (type, dur, when) => `/운동인증\n- 운동종류: ${type}\n- 운동시간: ${dur}분\n- 운동일시: ${when}`;
+  const dateOf = (name, type) => logs(name).find((l) => l.workout_type === type).workout_date;
+
+  // 버그 케이스: 00:30 전송 "8시40분" → 오늘 08:40·20:40 둘 다 미래 → 어제 20:40(이번 주 내)로 등록
+  await send(A, form('헬스', 70, '8시40분'), { at: at('2026-12-16 00:30:00') });
+  assert.equal(dateOf(A, '헬스'), '2026-12-15 20:40:00');
+
+  // 09:00 전송 → 오늘 아침 08:40
+  await send(B, form('요가', 50, '8시40분'), { at: at('2026-12-16 09:00:00') });
+  assert.equal(dateOf(B, '요가'), '2026-12-16 08:40:00');
+
+  // 22:00 전송 → 오늘 저녁 20:40
+  await send(C, form('수영', 60, '8시40분'), { at: at('2026-12-16 22:00:00') });
+  assert.equal(dateOf(C, '수영'), '2026-12-16 20:40:00');
+
+  // 진짜 지난주: 주 시작일 00:30 전송 "8시40분" → 어제(12/13)는 지난주 → 마감 거부
+  const r = await send(A, form('등산', 30, '8시40분'), { at: at('2026-12-14 00:30:00') });
+  assert.match(r, /지난주는 일요일/);
+  assert.equal(logs(A).filter((l) => l.workout_type === '등산').length, 0);
+});
+
 test('식별: senderKey 매핑 우선(닉네임 바뀌어도), 정확한 닉네임만', async () => {
   const { app, ids, reg, count } = setup();
   await reg(A, '헬스', '70분', { senderKey: 'kkey-A' });
@@ -349,8 +372,7 @@ test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" �
   assert.equal(await reg(B, '헬스', '70분', { when: '일요일' }), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
   assert.equal(await reg(B, '헬스', '70분', { when: '12/1' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   assert.equal(await reg(B, '헬스', '70분', { when: '12/19' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`); // 미래
-  // 오늘의 미래 시각도 거부
-  assert.equal(await reg(B, '헬스', '70분', { when: '18:00', at: at('2026-12-16 09:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
+  // 맨 시각은 오늘 미래면 어제로 넘어가므로(지난 24h 과거) 더는 거부하지 않는다 — 자정 케이스 테스트에서 검증.
   // 수요일 월수금: 금(미래)은 지난주 마감이 아니라 범위 안내
   assert.equal(await reg(B, '헬스', '50분', { when: '월수금', at: at('2026-12-16 21:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   assert.equal(count(B), 0);

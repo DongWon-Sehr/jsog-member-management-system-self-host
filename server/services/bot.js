@@ -219,13 +219,35 @@ function nearestPast(date, time, posted) {
   return past.length ? past[past.length - 1] : time;
 }
 
+/** 요일/날짜 힌트 없는 맨 시각: 지난 24시간(오늘·어제) 중 AM/PM 고려해 가장 가까운 과거 datetime. 어제 같은 시각은 항상 과거라 past 는 비지 않는다. */
+function nearestPastDT(time, ambiguous, posted) {
+  const H = Number(time.slice(0, 2));
+  const hhs = ambiguous ? [H, (H + 12) % 24] : [H];
+  const today = posted.slice(0, 10);
+  const cands = [];
+  for (const off of [0, -1]) {
+    const d = addDays(today, off);
+    for (const h of hhs) cands.push(`${d} ${String(h).padStart(2, '0')}${time.slice(2)}:00`);
+  }
+  const past = cands.filter((c) => c <= posted).sort();
+  return past[past.length - 1];
+}
+
 /** 날짜·시각 표현 → { rest, multi, dates: ['YYYY-MM-DD[ HH:mm:ss]'] }. 표현이 없으면 dates 는 빈 배열. 주 밖이면 실패 답장. */
 function whenOf({ week, ctx }, text) {
   const { time, rest, ambiguous } = clockTime(text);
   const postedDate = ctx.posted.slice(0, 10);
   const days = multiDayHints(rest, postedDate, week).map((d) => d.date); // 요일은 이번 주 안으로 고정
   const hint = days.length ? null : dateHint(rest, postedDate, ANY_WEEK);
-  const dates = days.length ? days : hint ? [hint.date] : time ? [postedDate] : [];
+  // 맨 시각(요일/날짜 힌트 없음): 지난 24시간 중 가장 가까운 과거 — 자정 넘어 전날 저녁 인증을 어제로 넘긴다.
+  if (!days.length && !hint && time) {
+    const dt = nearestPastDT(time, ambiguous, ctx.posted);
+    const d = dt.slice(0, 10);
+    if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
+    if (d < week.start_date || d > postedDate) fail(R.range(week));
+    return { rest, multi: false, dates: [dt] }; // dt 는 이미 ≤ posted
+  }
+  const dates = days.length ? days : hint ? [hint.date] : [];
   const at = (d) => (ambiguous ? nearestPast(d, time, ctx.posted) : time); // 모호한 시각은 날짜별로 가까운 과거
   for (const d of dates) {
     if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
