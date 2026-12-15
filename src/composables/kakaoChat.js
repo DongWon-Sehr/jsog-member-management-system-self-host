@@ -102,9 +102,9 @@ function normalizeCert(rawMessage) {
 const minutesOf = (d) => Math.round((d[1] ? Number(d[1]) : 0) * 60 + Number(d[2] || d[3] || 0) + (d[4] ? 30 : 0));
 
 export function parseCertification(rawMessage) {
-  if (rawMessage.includes('\n')) return null;
-  const text = normalizeCert(rawMessage);
-  const chatter = CHATTER_RE.test(text) || rawMessage.length > 60;
+  const text = normalizeCert(rawMessage.split('\n')[0]); // 여러 줄이면 첫 줄만 본다
+  const firstLine = rawMessage.split('\n')[0];
+  const chatter = CHATTER_RE.test(text) || firstLine.length > 60;
   const duration = DURATION_RE.exec(text);
   if (!duration) {
     const type = chatter ? null : classifyFromText(text);
@@ -156,11 +156,16 @@ export function dateHint(text, postedDate, week) {
   return null;
 }
 
-/** "수목 헬스", "월수금" 처럼 요일을 붙여 쓴 여러 날 → [{ date, label }] (2일 이상, 주 안만). 아니면 []. */
+/**
+ * "수목 헬스", "월수금" 처럼 요일을 붙여 쓴 여러 날 → [{ date, label }] (2일 이상). 아니면 [].
+ * 각 요일은 주(week) 안의 그 요일 날짜로 고정한다. 수요일에 "월수금" 이면 금은 이번 주 금요일(미래)이라,
+ * "지난주 마감" 이 아니라 호출하는 쪽의 미래 검사에 걸린다(월수금 중간 전송 버그 수정).
+ */
 export function multiDayHints(text, postedDate, week) {
   const m = /(?<![가-힣])([일월화수목금토]{2,4})(?:요일|욜)?(?![가-힣])/.exec(text);
   if (!m || new Set(m[1]).size !== m[1].length) return [];
-  const days = [...m[1]].map((d) => ({ date: addDays(postedDate, -((weekdayOf(postedDate) - WEEKDAYS.indexOf(d) + 7) % 7)), label: m[1] }));
+  const startDow = weekdayOf(week.start_date);
+  const days = [...m[1]].map((d) => ({ date: addDays(week.start_date, (WEEKDAYS.indexOf(d) - startDow + 7) % 7), label: m[1] }));
   return days.every((d) => d.date >= week.start_date && d.date <= week.end_date) ? days : [];
 }
 
@@ -173,13 +178,14 @@ const iconOf = (s) => String(s ?? '').trim().match(/^[^\wㄱ-힣]*/)[0];
 
 /**
  * 대화방 이름 → 회원. 아이콘 + 이름으로 본다: 완전히 같으면 그 회원, 아니면 아이콘이 같고 이름이 한쪽에 포함(성 유무: 🍷김준호 ↔ 🍷준호)되는 회원이 하나뿐일 때.
- * 아이콘이 없는 이름은 글자가 완전히 같을 때만.
+ * 아이콘이 없는 이름은 글자가 완전히 같을 때만. fuzzy=false 면 정확히 같을 때만(인증봇: 🍷나 가 🍷회원나 로 잘못 붙지 않게).
  */
-export function memberMatcher(members) {
+export function memberMatcher(members, fuzzy = true) {
   const exact = new Map(members.map((m) => [String(m.name).trim(), m]));
   return (user) => {
     const found = exact.get(String(user).trim());
     if (found) return found;
+    if (!fuzzy) return null;
     const icon = iconOf(user);
     const u = purify(user);
     if (!u) return null;
@@ -192,7 +198,7 @@ export function memberMatcher(members) {
   };
 }
 
-/** 글에 이름이 나온 다른 회원들(함께 운동: "지은 민수 헬스70분"). 이름 두 글자 이상만. */
+/** 글에 이름이 나온 다른 회원들(함께 운동: "회원A 회원B 헬스70분"). 이름 두 글자 이상만. */
 const mentionedMembers = (text, members, author) =>
   members.filter((m) => m.id !== author?.id && purify(m.name).length >= 2 && text.includes(purify(m.name)));
 
@@ -232,6 +238,28 @@ export function clockTime(text) {
   return { time: `${m[1].padStart(2, '0')}:${m[2]}`, rest: `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim() };
 }
 
+/**
+ * 구조화 인증 폼 → { when, type, dur, title } (종류·시간이 둘 다 있을 때만, 아니면 null). 라벨 줄은 순서 무관.
+ *   @봇 운동인증
+ *   - 운동일시: 어제 07:30   (없거나 해석 불가면 전송시각)
+ *   - 운동종류: 헬스, 러닝   (여러 개여도 한 번. 기록 종류는 처음 것)
+ *   - 운동시간: 70분
+ *   - 같이한 사람: @회원나   (@멘션은 호출하는 쪽이 stripMentions 로 따로 뽑는다)
+ */
+export function parseCertForm(text) {
+  const field = {};
+  for (const line of String(text).split('\n')) {
+    const m = /^[\s\-*•·]*([가-힣 ]+?)\s*[:：]\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const label = m[1].replace(/\s/g, '');
+    const val = m[2].trim();
+    if (/^운동일시$|^일시$/.test(label)) field.when = val;
+    else if (/^운동종류$|^종류$/.test(label)) field.type = val;
+    else if (/^운동시간$|^시간$/.test(label)) field.dur = val;
+  }
+  return field.type && field.dur ? field : null;
+}
+
 const DURATION_ALL_RE = new RegExp(DURATION_RE.source, 'g');
 // ',' 와 '/' 로 나눈다. 숫자 사이 '/' 는 날짜(12/14)라 나누지 않는다
 const PART_SPLIT_RE = /\s*(?:,|(?<!\d)\/|\/(?!\d))\s*/;
@@ -248,7 +276,7 @@ function workoutPiece(raw) {
  * → { items: [{ type, minutes }] } | { error: 'count'|'multi'|'minutes'|'type', text? }
  */
 export function parseWorkouts(text) {
-  if (/\d+\s*번/.test(text)) return { error: 'count' };
+  if (/\d+\s*번(?!째)/.test(text)) return { error: 'count' }; // '2번째'(순서 표현)는 횟수로 보지 않는다
   const parts = text.split(PART_SPLIT_RE).filter((p) => p.trim());
   const timed = parts.filter((p) => workoutPiece(p).durations > 0).length;
   if (timed >= 2 && timed < parts.length) return { error: 'multi' };
@@ -271,6 +299,8 @@ const HINT_BEFORE_MS = 30 * 60 * 1000;
 const HINT_AFTER_MS = 10 * 60 * 1000;
 const PHOTO_WINDOW_MS = 15 * 60 * 1000;
 const isPhoto = (msg) => /^(Photo|사진|Photos|\d+ photos|사진 \d+장)$/i.test(msg.trim());
+// 인증봇이 방에 쓴 답장(집계표·안내·내역)은 가져오기에서 뺀다
+const isBotReply = (msg) => /^(💨|⚠️|ℹ️|💤|사용법:|\d+\)\s)/.test(String(msg).trim());
 const msOf = (date) => Date.parse(date.replace(' ', 'T') + 'Z');
 
 export async function sha256(text) {
@@ -302,7 +332,7 @@ export async function parseChat(text, week, members, existingLogs = []) {
   const byUser = new Map();
   for (const r of chat) {
     if (!byUser.has(r.User)) byUser.set(r.User, []);
-    byUser.get(r.User).push({ ...r, ms: msOf(r.Date), cert: isPhoto(r.Message) ? null : parseCertification(r.Message) });
+    byUser.get(r.User).push({ ...r, ms: msOf(r.Date), cert: isPhoto(r.Message) || isBotReply(r.Message) ? null : parseCertification(r.Message) });
   }
 
   const candidates = [];
@@ -315,7 +345,7 @@ export async function parseChat(text, week, members, existingLogs = []) {
       // 연달아 올린 사진은 하나로
       if (photoOnly && candidates.some((c) => c.user === user && c.photoOnly && m.ms - c.m.ms <= PHOTO_WINDOW_MS)) continue;
       const postedDate = m.Date.slice(0, 10);
-      const nearby = msgs.filter((o) => o !== m && !o.cert && !isPhoto(o.Message) && !o.Message.includes('\n') && o.ms >= m.ms - HINT_BEFORE_MS && o.ms <= m.ms + HINT_AFTER_MS);
+      const nearby = msgs.filter((o) => o !== m && !o.cert && !isPhoto(o.Message) && !isBotReply(o.Message) && !o.Message.includes('\n') && o.ms >= m.ms - HINT_BEFORE_MS && o.ms <= m.ms + HINT_AFTER_MS);
       const hint = dateHint(m.Message, postedDate, week) || nearby.map((o) => dateHint(o.Message, postedDate, week)).find(Boolean) || null;
       // "수목 50분 헬스" 는 수·목 이틀치: 날마다 한 행
       const days = m.cert ? multiDayHints(m.Message, postedDate, week) : [];

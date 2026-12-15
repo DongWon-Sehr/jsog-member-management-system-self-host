@@ -8,7 +8,7 @@ export function loadEnv(src = {}) {
     appOrigin: (src.APP_ORIGIN || 'http://localhost:3400').replace(/\/$/, ''),
     appSecret: src.APP_SECRET || '',
     kakao: { restApiKey: src.KAKAO_REST_API_KEY || '', clientSecret: src.KAKAO_CLIENT_SECRET || '' },
-    // 인증봇(docs/kakao-bot.md). 셋 중 하나라도 비면 꺼짐(null) → /api/bot/command 404
+    // 인증봇(docs/kakao-bot.md). BOT_ROOM 은 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽). 셋 중 하나라도 비면 꺼짐(null) → /api/bot/command 404
     bot: src.BOT_TOKEN && src.BOT_ROOM && src.BOT_NAME ? { token: src.BOT_TOKEN, room: src.BOT_ROOM, name: src.BOT_NAME } : null,
   };
   const errors = [];

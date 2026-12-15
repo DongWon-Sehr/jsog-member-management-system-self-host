@@ -2,11 +2,11 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.1  
-**최근작성일:** 2026.12.15 16:22:18  
+**버전:** Draft 0.2  
+**최근작성일:** 2026.12.15 19:35:37  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
-앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5.
+앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
 
 ## 1. 개요
 
@@ -20,18 +20,18 @@
 
 ```
 회원: [사진] + "@인증봇 헬스 70분"
-        │ (카톡 알림)
+        │ (카톡 알림: text, chatLogId, threadId, sender_person.key, 방 chat_id …)
         ▼
-봇 앱: 방 이름 == BOT_ROOM && 본문에 "@BOT_NAME" → 아니면 무시
+봇 앱: 방 chat_id == BOT_ROOM && (본문 "[Mention]" 또는 "@BOT_NAME") → 아니면 무시
         │ POST /api/bot/command   Authorization: Bearer <BOT_TOKEN>
-        │ { room, sender, message, postedAt }
+        │ { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }
         ▼
-서버: 토큰·방 검사 → bot_commands 자리 잡기(재전송이면 저장된 답장 반환)
-      → 보낸 사람 = 회원 → 이번 주 주차 → 명령 해석
+서버: 토큰·방(chat_id) 검사 → bot_commands 자리 잡기(같은 chatLogId 재전송이면 저장된 답장 반환)
+      → 보낸 사람 = 회원(senderKey → 정확한 닉네임) → 이번 주 주차 → 명령 해석
       → 등록/수정/취소(한 트랜잭션) → 집계표 문장
         │ 200 { reply: "…" }
         ▼
-봇 앱: 받은 알림의 답장 기능으로 reply 를 그대로 보냄
+봇 앱: 받은 알림의 답장 기능으로 reply 를 그대로 보냄(스레드 알림이면 그 스레드로)
 ```
 
 ## 2. 명령과 문법
@@ -44,8 +44,8 @@
 | 등록(늦게) | `@인증봇 어제 헬스 70분` · `@인증봇 12/14 헬스 70분` · `@인증봇 12/14 07:30 헬스 70분` | 그 날짜(시각)로 등록. 시각이 없으면 날짜만(시간 모름) | 집계표 |
 | 여러 날 | `@인증봇 목금 헬스 50분` | 이번 주 목·금 각각 등록(기존 `multiDayHints`) | 집계표 |
 | 내역 | `@인증봇 내역` | 이번 주 내 기록 번호 목록 | `1) 12/8 헬스 70분 2) 12/10 요가 50분` |
-| 취소 | `@인증봇 취소` / `@인증봇 취소 2` | 가장 최근에 등록한(또는 2번) 기록 삭제 | 집계표 |
-| 수정 | `@인증봇 수정 헬스 60분` / `@인증봇 수정 2 어제 요가 50분` | 가장 최근에 등록한(또는 2번) 기록을 새 내용으로 | 집계표 |
+| 취소 | `@인증봇 취소` / `@인증봇 취소 2`(=`취소 2번`) | 가장 최근에 등록한(또는 2번) 기록 삭제 | 집계표 |
+| 수정 | `@인증봇 수정 헬스 60분` / `@인증봇 수정 2 어제 요가 50분`(`2번` 도 됨) | 가장 최근에 등록한(또는 2번) 기록을 새 내용으로 | 집계표 |
 | 현황 | `@인증봇 현황` | 아무것도 바꾸지 않음 | 집계표 |
 | 그 외 | `@인증봇 안녕` | — | 사용법 한 줄 |
 
@@ -57,6 +57,23 @@
 - **운동 시간** 은 5~300분만 받는다(`parseCertification` 의 범위와 같다).
 - 슈퍼패스·메모·다른 회원 기록 변경은 봇으로 하지 않는다(관리자 화면).
 - 운동 인정 기준(회칙: 러닝 30분, 걷기 1시간 이상 등)은 봇이 막지 않는다. 기준 미달이면 등록하고 답장에 `(러닝 30분 미만)` 처럼 표시만 한다.
+
+### 2-0. 구조화 인증 폼
+
+한 줄 명령 외에 라벨을 붙인 여러 줄 폼도 받는다(둘 다 동작). 라벨 줄은 순서 무관하고 라벨 글자는 조금 달라도 된다.
+
+```
+@인증봇 운동인증
+- 운동일시: 어제 07:30         ← 없거나 못 읽으면 전송시각(답장에 "⏱️ 일시 해석 실패 → 전송시각 사용"), 지난주로 읽히면 거부
+- 운동종류: 헬스, 러닝          ← 필수. ,»+ 로 여러 개 적어도 한 session(기록 종류는 처음 것)
+- 운동시간: 70분               ← 필수(회칙 시간 검증은 한 줄 명령과 같다)
+- 같이한 사람: @🍷회원B        ← 선택. @멘션한 회원도 각자 1회
+```
+
+- **종류가 여러 개여도 보낸 사람에게는 1회** 다(한 session = 1회). 2회를 올리려면 인증을 두 번 보낸다. (한 줄 명령의 `,` = 각각 규칙은 그대로다 — 2-1.)
+- `운동인증` 제목은 없어도 된다: 멘션 + 내용이면 등록으로 본다. 단 첫 낱말이 `취소`·`수정`·`현황`·`내역` 이면 명령이다.
+- 같이한 사람은 **`@멘션`** 으로만 지정한다(정확한 닉네임, 2-2). 라벨 줄이 아니어도 본문 어디든 `@닉네임` 은 함께한 회원으로 본다.
+- 사진 타임스탬프 OCR 은 하지 않는다.
 
 ### 2-1. 여러 운동
 
@@ -75,33 +92,37 @@
 - 이름만 쓴 것(기존 CSV 판의 `mentionedMembers` 이름 맞추기)은 봇에서는 쓰지 않는다. 성을 빼고 쓰는 경우가 많아 오인식이 많았다.
 - 멘션 닉네임 → 회원은 `memberMatcher` 로 찾는다. 못 찾은 멘션이 하나라도 있으면 아무것도 등록하지 않고 실패 답장한다.
 - 함께한 회원의 기록은 각자 따로 저장한다(`source_key` 에 회원 id 를 넣어 해시, 4-3).
-- **이중 등록 방지** : 회원 M 의 기록을 명령(보낸 사람 S)으로 넣을 때, M 에게 **같은 날·같은 종류** 기록이 이미 있고 그 기록이 **S 가 아닌 다른 사람의 봇 명령** 으로 만들어졌으면 넣지 않는다. 답장 `ℹ️ ○○님이 이미 함께 등록했어요` + 집계표. 본인이 연달아 올린 같은 종류(요가 70분 + 요가 60분 연강)는 그대로 각각 등록한다. 관리자·CSV 로 넣은 기록에는 이 규칙을 걸지 않는다(기존 "같은 회원·같은 분·같은 종류" 검사만).
-- **취소 권한** : 보낸 사람의 `취소`(번호 없음)가 고른 기록이 보낸 사람 자신의 봇 명령으로 만든 것이면, **그 명령으로 만든 기록 전부** (함께한 회원 몫, `,` 로 나뉜 부분, 여러 날)를 함께 지운다(태그를 잘못한 경우). 함께 등록된 회원은 자기 기록만 `취소` 한다. `취소 N`·`수정` 은 언제나 본인 기록 한 건만이다.
+- **이중 등록 방지** : 회원 M 의 기록을 명령(보낸 사람 S)으로 넣을 때, M 에게 **같은 종류** 기록이 이미 있고 그 기록이 **S 가 아닌 다른 사람의 봇 명령** 으로 **3시간 안** 에 만들어졌으면 넣지 않는다. 답장 `ℹ️ ○○님이 이미 함께 등록했어요` + 집계표. 본인이 연달아 올린 같은 종류(요가 70분 + 요가 60분 연강)는 그대로 각각 등록한다. 관리자·CSV 로 넣은 기록에는 이 규칙을 걸지 않는다.
+- **취소 권한** : 보낸 사람의 `취소`(번호 없음)가 고른 기록이 보낸 사람 자신의 봇 명령으로 만든 것이면, **그 명령으로 만든 기록 전부** (함께한 회원 몫, `,` 로 나뉜 부분, 여러 날)를 함께 지운다(태그를 잘못한 경우). 단 함께한 회원이 **생성 뒤 자기 몫을 고쳤으면** (종류·시간·일시가 명령 당시 스냅샷과 다르면) 그 기록은 지우지 않는다. 함께 등록된 회원은 자기 기록만 `취소` 한다. `취소 N`·`수정` 은 언제나 본인 기록 한 건만이다.
 
 ## 3. 규칙
 
 ### 3-1. 주와 마감
 
 - **이번 주** = 메시지 시각(`postedAt`, KST)의 날짜가 든 주차(`getWeekByDate`). 주차 행의 `end_date` 23:59:59 가 마감이다. 주차 플래너가 만드는 주는 월~일이므로 **마감은 일요일 23:59:59(KST)** 다.
-- 등록·수정의 운동 날짜는 그 주 안이고 보낸 날 이전이어야 한다. 월요일 0시 이후의 "어제" 인증은 지난주라 받지 않는다(`⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`). 마감된 주의 기록은 등록·수정·취소 모두 관리자 화면에서만 바꾼다.
-- 기준 시각은 **카톡 메시지 시각** 이다. 봇 앱은 서버가 받은 시각이 아니라 알림에 찍힌 시각(`postTime`)을 `postedAt` 으로 보낸다. 서버는 `postedAt` 이 서버 시각보다 1분 넘게 미래이거나 5분 넘게 과거면 서버 시각을 쓴다(폰 시계 오차·조작 방지).
+- 등록·수정의 운동 날짜(시각)는 그 주 안이고 보낸 시각 이전이어야 한다. 오늘이라도 보낸 시각보다 뒤의 `HH:mm` 은 미래라 거부한다. 월요일 0시 이후의 "어제" 인증은 지난주라 받지 않는다(`⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`). `월수금` 을 수요일에 보내면 금요일이 이번 주 금요일(미래)이라 "지난주 마감" 이 아니라 범위 안내로 답한다. 마감된 주의 기록은 등록·수정·취소 모두 관리자 화면에서만 바꾼다.
+- 기준 시각은 **카톡 메시지 시각** 이다. 봇 앱은 서버가 받은 시각이 아니라 알림에 찍힌 시각(`postTime`)을 `postedAt` 으로 보낸다. 서버는 `postedAt` 이 서버 시각보다 1분 넘게 미래면 서버 시각을 쓰고, 과거는 24시간까지 믿는다(일요일 23:58 글이 00:04 에 처리돼도 그 주로 센다). 이보다 과거면 서버 시각(폰 시계 조작 방지).
 - 휴식주(`is_rest_week = 1`)면 `💤 이번 주는 휴식주예요.`, 주차 행이 없으면 `⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.` 로 답장하고 아무것도 바꾸지 않는다.
 
-### 3-2. 보낸 사람 식별
+### 3-2. 보낸 사람 식별 (senderKey 우선)
 
-- 보낸 사람 닉네임(`sender`) → `memberMatcher`(아이콘 + 이름, `🍷홍길동` = `🍷길동`). 대상은 활성 회원(`getActiveMembers`)이다. 못 찾으면 `⚠️ 대화방 이름으로 회원을 찾지 못했어요. 관리자에게 알려 주세요.`
-- **(선택·향후, 확인 필요)** 알림에 보낸 사람의 방 단위 고유값(예: 메신저봇R `author.hash`)이 실린다고 확인되면, 처음 한 번은 닉네임으로 매칭한 뒤 `회원 id ↔ 고유값` 을 저장하고 그 뒤로는 고유값을 우선해 식별한다(닉네임 사칭 방지). 요청 JSON 의 `senderKey` 자리만 미리 정해 두고, 2.4.0 에서는 저장·사용하지 않는다. 쓰게 되면 별도 마이그레이션으로 추가한다.
+알림에 보낸 사람의 방 단위 고유값 `sender_person.key`(64자 16진수)가 실린다(진단 확인). 이것을 `senderKey` 로 받아 다음 순서로 회원을 찾는다.
+
+1. `bot_senders(room, sender_key)` 에 매핑이 있으면 그 회원.
+2. 없으면 **정확한** 닉네임(`senderName`)으로 찾는다 — `memberMatcher(members, false)`: 아이콘 + 이름이 글자까지 같을 때만(부분 일치 안 함, `🍷나` 가 `🍷회원나` 로 붙지 않게). 찾으면 `bot_senders` 에 `(room, sender_key) → 회원` 을 저장한다.
+3. 그래도 못 찾으면 `⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.`
+
+대상은 활성 회원(`getActiveMembers`)이다. 함께한 회원(`@멘션`)은 `senderKey` 가 없으므로 **정확한 닉네임** 으로만 찾는다. 두 번째부터는 닉네임이 바뀌어도 `senderKey` 로 식별하므로 사칭에 강하다.
 
 ### 3-3. 중복 방지
 
 | 층 | 무엇을 막나 | 방법 |
 | --- | --- | --- |
-| 명령 | 봇 재전송(같은 메시지 두 번) | `bot_commands.source_key` PK 에 **먼저 자리 잡기** (5장). 이미 있으면 저장된 답장을 그대로 돌려주고 실행하지 않는다 |
+| 명령 | 봇 재전송(같은 `chatLogId` 두 번) | `bot_commands.source_key = SHA-256(roomId\nchatLogId)` PK 에 **먼저 자리 잡기** (5장). 이미 있으면 저장된 답장을 그대로 돌려주고 실행하지 않는다. 멱등은 메시지 내용이 아니라 `chatLogId` 로만 — 같은 사람이 같은 글을 **다른** 메시지로 또 보내면(다른 `chatLogId`) 각각 등록된다 |
 | 기록 | 같은 메시지로 만든 같은 기록 | `workout_logs.source_key` 유니크 인덱스(0003). `importWorkoutLogs` 가 미리 걸러 내고, 동시에 들어오면 인덱스가 batch 전체를 막는다 |
-| 기록 | 같은 회원·같은 일시(분)·같은 종류 | `importWorkoutLogs` 의 기존 검사(관리자·CSV 기록 포함) |
-| 기록 | 함께 운동 이중 등록 | 2-2 의 "다른 사람의 봇 명령으로 만든 같은 날·같은 종류" 검사(봇 서비스가 `importWorkoutLogs` 호출 전에 거른다) |
+| 기록 | 함께 운동 이중 등록 | 2-2 의 "다른 사람의 봇 명령으로 만든, 같은 종류·3시간 안" 검사(봇 서비스가 `importWorkoutLogs` 호출 전에 거른다) |
 
-넣으려던 것이 전부 걸러지면 `ℹ️ 이미 등록된 기록이에요.` + 집계표로 답장한다.
+봇 경로는 `importWorkoutLogs` 의 "같은 회원·같은 분·같은 종류" 검사를 끈다(`skipSameWorkout`): 멱등은 `source_key` 로만 보고, 같은 날 같은 운동을 본인이 또 올리는 것(연강 등)은 허용한다. 관리자·CSV 가져오기는 이 검사를 그대로 쓴다. 넣으려던 것이 전부 걸러지면 `ℹ️ 이미 등록된 기록이에요.` + 집계표로 답장한다.
 
 ### 3-4. 취소·수정 권한
 
@@ -112,7 +133,7 @@
 
 ### 3-5. 속도 제한
 
-보낸 사람당 1분에 5회(`bot_commands` 에서 같은 `sender` 의 최근 1분 행 수). 넘으면 **답장하지 않는다** (`reply: null`). 봇이 방에 쓰는 양을 줄이는 쪽이다.
+보낸 사람당 1분에 5회(`bot_commands` 에서 같은 `sender_key` 의 최근 1분 행 수). 넘으면 **답장하지 않는다** (`reply: null`). 봇이 방에 쓰는 양을 줄이는 쪽이다.
 
 ## 4. 답장 문장
 
@@ -143,7 +164,7 @@
 | 종류 모름 | `⚠️ 운동 종류를 모르겠어요: "…". 예) 헬스·러닝·요가·필라테스…` |
 | 여러 운동 구분 없음 | `⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요` |
 | 횟수 표현(`2번`) | `⚠️ 한 번에 하나씩 보내 주세요. 예) @인증봇 요가 60분` |
-| 보낸 사람·멘션한 사람을 못 찾음 | `⚠️ 대화방 이름으로 회원을 찾지 못했어요. 관리자에게 알려 주세요.` (멘션이면 그 닉네임을 붙인다) |
+| 보낸 사람·멘션한 사람을 못 찾음 | `⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.` (멘션이면 그 닉네임을 붙인다) |
 | 이번 주 밖 날짜 / 미래 날짜 | `⚠️ 이번 주({M/D}~{M/D}) 기록만 등록·수정할 수 있어요.` |
 | 지난주(마감 뒤 "어제") | `⚠️ 지난주는 일요일 23:59:59 에 마감됐어요` |
 | 휴식주 / 주차 미등록 | `💤 이번 주는 휴식주예요.` / `⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.` |
@@ -161,7 +182,7 @@
 - `/api/rpc` 와 분리한다. 쿠키·같은 출처 검사(`assertSameOrigin`) 대신 **Bearer 토큰** 으로 인증한다. `server/app.js` 의 `route()` 에서 `handleAuth` 앞에 둔다.
 - `BOT_TOKEN` 이 비어 있으면 기능이 꺼진다: 이 경로는 다른 없는 경로와 같은 `404 Not Found`(text) 다.
 - 토큰 비교는 상수 시간으로 한다(`node:crypto` `timingSafeEqual`, 길이가 다르면 바로 거부).
-- 본문 한도는 8 KiB(`/api/rpc` 의 1 MiB 를 쓰지 않는다).
+- 본문 한도는 8 KiB(`/api/rpc` 의 1 MiB 를 쓰지 않는다). 본문을 다 읽기 전에 `Content-Length` 로 먼저 막는다.
 
 요청:
 
@@ -171,21 +192,25 @@ Authorization: Bearer <BOT_TOKEN>
 Content-Type: application/json
 
 {
-  "room": "주삼오공 방 이름",
-  "sender": "🐶회원A",
-  "message": "@인증봇 @🍷회원B 헬스 70분",
-  "postedAt": 1765790400000,
-  "senderKey": null
+  "roomId": "18502213383191164",
+  "chatLogId": "2948571234567",
+  "threadId": 0,
+  "senderKey": "a1b2…(64자 16진수)",
+  "senderName": "🐶회원A",
+  "text": "[Mention] @인증봇 @🍷회원B 헬스 70분",
+  "postedAt": 1765790400000
 }
 ```
 
 | 필드 | 형식 | 설명 |
 | --- | --- | --- |
-| `room` | 문자열, 필수 | 알림의 방 이름. `BOT_ROOM` 과 다르면 무시 |
-| `sender` | 문자열, 필수 | 보낸 사람 방 닉네임 |
-| `message` | 문자열, 필수 | 알림 본문 한 줄. `@{BOT_NAME}` 이 없으면 무시 |
-| `postedAt` | 숫자(epoch ms), 필수 | 알림의 `postTime`. 3-1 의 보정 규칙 |
-| `senderKey` | 문자열·null, 선택 | 향후 보낸 사람 고유값(3-2). 2.4.0 은 읽지 않는다 |
+| `roomId` | 문자열, 필수 | 방 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자). 큰 정수라 문자열. `BOT_ROOM` 과 다르면 무시 |
+| `chatLogId` | 문자열/숫자, 필수 | 메시지 ID. `(roomId, chatLogId)` 가 멱등 키 — 같은 값 재전송은 한 번만 |
+| `threadId` | 숫자, 선택 | 스레드 첫 메시지 ID(일반 메시지는 0). **서버는 쓰지 않는다**(봇 앱의 답장 위치용) |
+| `senderKey` | 문자열, 필수 | 보낸 사람 고유값 `sender_person.key`(64자 16진수). 식별·속도 제한(3-2) |
+| `senderName` | 문자열, 필수 | 보낸 사람 방 닉네임 |
+| `text` | 문자열, 필수 | 알림 본문. `[Reply in thread] `·`[Mention] ` 접두어를 떼고, `[Mention]` 접두어나 `@{BOT_NAME}` 이 없으면 무시 |
+| `postedAt` | 숫자(epoch ms), 필수 | 알림의 메시지 시각. 3-1 의 보정 규칙 |
 
 응답(`Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`):
 
@@ -204,21 +229,31 @@ Content-Type: application/json
 ### 5-2. 마이그레이션 `migrations/0004_bot_commands.sql`
 
 ```sql
--- 인증봇 명령. 같은 메시지가 두 번 와도(봇 재전송) 한 번만 실행하고 저장한 답장을 돌려준다.
+-- 인증봇 명령. 같은 chatLogId 가 두 번 와도(봇 재전송) 한 번만 실행하고 저장한 답장을 돌려준다.
 CREATE TABLE bot_commands (
-  source_key TEXT PRIMARY KEY,           -- SHA-256(postedAt KST 'YYYY-MM-DD HH:mm:ss' \n sender \n message)
-  sender TEXT NOT NULL,                  -- 방 닉네임(속도 제한·감사)
+  source_key TEXT PRIMARY KEY,           -- SHA-256(roomId '\n' chatLogId)
+  sender TEXT NOT NULL,                  -- senderName(방 닉네임, 감사)
+  sender_key TEXT,                       -- senderKey(속도 제한·식별)
   member_id TEXT,                        -- 매칭된 보낸 사람 회원. 못 찾으면 NULL
   command TEXT NOT NULL DEFAULT '',      -- register | list | cancel | edit | status | help
-  log_ids TEXT NOT NULL DEFAULT '[]',    -- 이 명령으로 만든 workout_logs.id(JSON 배열). 함께 운동 취소·이중 등록 판단에 쓴다
+  logs TEXT NOT NULL DEFAULT '[]',       -- 이 명령으로 만든 기록 스냅샷(JSON): [{ id, member_id, workout_type, duration_minutes, workout_date }]
   reply TEXT,                            -- 저장한 답장. 실행 중이면 NULL
   created_at TEXT NOT NULL               -- KST 'YYYY-MM-DD HH:mm:ss'
 );
-CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
+CREATE INDEX bot_commands_sender_created ON bot_commands (sender_key, created_at);
+
+-- senderKey ↔ 회원 매핑(방 단위). 처음 정확한 닉네임으로 매칭하면 저장하고, 그 뒤로는 senderKey 로 식별.
+CREATE TABLE bot_senders (
+  room TEXT NOT NULL,                    -- chat_id(BOT_ROOM)
+  sender_key TEXT NOT NULL,
+  member_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (room, sender_key)
+);
 ```
 
-- 설계 초안의 `(source_key, sender, command, reply, created_at)` 에 `member_id`·`log_ids` 를 더했다. "자기 명령으로 만든 기록 전부 취소" 와 "다른 사람 명령으로 만든 기록인지" 를 알려면 명령 → 기록 연결이 있어야 하고, `workout_logs` 를 바꾸지 않으려고 여기에 둔다.
-- `reply` 가 NULL 인 행에 재전송이 오면(앞 요청이 아직 실행 중) `reply: null` 로 무시한다. 앞 요청이 답장한다.
+- `logs` 는 id 만이 아니라 스냅샷을 담는다: "자기 명령으로 만든 기록 전부 취소" 와 "다른 사람 명령인지" 판단에 더해, 함께한 회원이 생성 뒤 고친 기록은 취소에서 빼려면(2-2) 명령 당시 값이 필요하다. `workout_logs` 를 바꾸지 않으려고 여기에 둔다.
+- `reply` 가 NULL 인 행에 재전송이 오면(앞 요청이 아직 실행 중) `reply: null` 로 무시한다. 단 `created_at` 이 30초 넘게 지났으면(앞 요청이 크래시로 답장을 못 남김) 자리를 다시 잡아 재전송이 실행한다(영구히 막히지 않게).
 - 보관 기간: 기록 취소 판단에는 이번 주 것만 필요하다. 정리는 향후 과제로 두고 2.4.0 에서는 지우지 않는다(주 30건 수준).
 
 ### 5-3. 환경변수
@@ -226,7 +261,7 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
 | 이름 | 종류 | 설명 |
 | --- | --- | --- |
 | `BOT_TOKEN` | 시크릿 | 봇 앱과 서버가 나눠 가진 토큰. `openssl rand -base64 32`. **비어 있으면 기능 꺼짐** |
-| `BOT_ROOM` | 변수 | 대상 단톡방 이름(알림의 방 이름과 글자까지 같게) |
+| `BOT_ROOM` | 변수 | 대상 단톡방의 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자) |
 | `BOT_NAME` | 변수 | 봇 계정의 방 닉네임(멘션 이름, `@` 뺀 것). 예) `인증봇` |
 
 - `server/env.js` 의 `loadEnv` 에 `bot: { token, room, name }` 으로 읽는다. 셋 다 선택값이라 `errors` 에 넣지 않는다(없으면 기능만 꺼짐). `BOT_TOKEN` 이 있는데 `BOT_ROOM`·`BOT_NAME` 이 비었으면 꺼진 것으로 본다.
@@ -240,12 +275,12 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
 | --- | --- | --- |
 | `parseCertification` · `dateHint` · `multiDayHints` · `memberMatcher` · `WORKOUT_TYPES` · `sha256` · `lastTally` | `src/composables/kakaoChat.js` (L92, L130, L153, L171, L37, L220, L197) | 양식 해석, 닉네임 → 회원, 해시. Vue 의존이 없어 서버에서 import 한다(`server/app.js` 가 이미 `../src/viewPaths.js` 를 가져다 쓴다). `sha256` 은 `crypto.subtle` 이라 Workers 에서도 돈다 |
 | `getWeekByDate` | `server/services/week.js:28` | 메시지 날짜 → 주차(휴식주 포함, 호출하는 쪽이 `is_rest_week` 확인) |
-| `importWorkoutLogs` | `server/services/workoutLog.js:87` | **등록** . `source_key` 형식(64자 hex) 검사, 같은 키·같은 회원/일시(분)/종류 건너뜀, 넣은 회원마다 그 주 횟수를 기록 수로 다시 셈(메모·슈퍼패스 유지), 한 batch. 돌려준 `added` 의 id 를 `bot_commands.log_ids` 에 적는다 |
+| `importWorkoutLogs` | `server/services/workoutLog.js:87` | **등록** . `source_key` 형식(64자 hex) 검사, 같은 키 건너뜀(봇은 `skipSameWorkout` 로 "같은 분·같은 종류" 검사 끔), 넣은 회원마다 그 주 횟수를 기록 수로 다시 셈(메모·슈퍼패스 유지), 한 batch. 돌려준 `added` 스냅샷을 `bot_commands.logs` 에 적는다 |
 | `batchSaveWorkoutLogs` | `server/services/workoutLog.js:29` | **수정·취소** . 주 범위 검사, 슈퍼패스 규칙, 횟수 재계산, 한 batch. 회원 한 명 단위라 여러 회원 취소는 회원마다 부른다(3-4 의 선검사 뒤) |
 | `getRecordsByWeek` | `server/services/workout.js:9` | 집계표 숫자 |
 | `assertSuperPassAvailable` | `server/services/workout.js:13` | 여러 회원 취소 전 선검사 |
 | `getActiveMembers` | `server/services/member.js:8` | 회원 매칭·집계표 회원 줄 |
-| `addLog` | `server/services/systemLog.js:5` | 명령마다 감사 로그 `addLog(db, 'botCommand', { sender, command, message, result })`. 인증 글은 회원이 방에 공개한 짧은 글이라 본문도 남긴다(분쟁 확인용) |
+| `addLog` | `server/services/systemLog.js:5` | 명령마다 감사 로그 `addLog(db, 'botCommand', { sender, command, message, result, logIds })`. 인증 글은 회원이 방에 공개한 짧은 글이라 본문도 남긴다(분쟁 확인용) |
 | `nowKst` · `toDateTime` · `toDateString` | `server/util.js` | KST 시각 문자열 |
 
 **쓰지 않는 것** : `addWorkoutLog`(`workoutLog.js:140`)·`deleteWorkoutLog`(`workoutLog.js:148`). 둘은 `incrementWorkoutCount`(`workout.js:66`, 읽고 → ±1 → 쓰기)라 동시에 오면 횟수가 하나 빠질 수 있다.
@@ -254,19 +289,20 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
 
 | 파일 | 내용 |
 | --- | --- |
-| `migrations/0004_bot_commands.sql` | 5-2 |
-| `server/services/bot.js` | 명령 해석(`등록`·`내역`·`취소`·`수정`·`현황`·사용법), 본인·이번 주 제한, 서비스 호출, 집계표·답장 문장 |
-| `server/app.js` | `POST /api/bot/command` 경로(5-1) |
-| `server/env.js` | `BOT_TOKEN`·`BOT_ROOM`·`BOT_NAME` |
-| `src/composables/kakaoChat.js` | `HH:mm` 시각 읽기, 멘션(`@BOT_NAME`, `@닉네임`) 떼기, **여러 운동 분리** (`,`·`/` 로 나눠 부분마다 `parseCertification`, `+` 는 시간 합산·첫 운동 종류), 띄어쓰기로만 이은 여러 운동 감지. 함께 운동은 `@닉네임` 만 회원으로 매칭(CSV 판의 `mentionedMembers` 는 그대로). 사진 판별 `isPhoto`(L217)에 `2 photos` 형태 추가(CSV 판에도 이득) |
+| `migrations/0004_bot_commands.sql` | 5-2 (`bot_commands` + `bot_senders`) |
+| `server/services/bot.js` | 접두어·멘션 판별, `senderKey`→회원 식별·매핑 저장, 명령 해석(한 줄 + 구조화 폼 2-0), 본인·이번 주 제한, 서비스 호출, 집계표·답장 문장 |
+| `server/app.js` | `POST /api/bot/command` 경로(5-1, 새 payload) |
+| `server/env.js` | `BOT_TOKEN`·`BOT_ROOM`(chat_id)·`BOT_NAME` |
+| `server/services/workout.js`·`workoutLog.js` | `updateWorkoutCount` 가 기록 있으면 COUNT 재계산(슈퍼패스 토글이 봇 횟수 안 덮게), `batchSaveWorkoutLogs` 가 `note=null` 이면 메모 유지, `importWorkoutLogs` 에 `skipSameWorkout` |
+| `src/composables/kakaoChat.js` | `HH:mm` 시각 읽기, 멘션 떼기, 구조화 폼 파서 `parseCertForm`, **여러 운동 분리**, `memberMatcher(members, false)` 정확 매칭, `multiDayHints` 를 주에 고정, 봇 답장(`isBotReply`) 가져오기 제외, `isPhoto` 에 `2 photos` 추가 |
 | `.github/workflows/deploy.yml` | Pages 시크릿 동기화에 `BOT_*` 추가 |
 | `test/bot.test.js` | 7장 |
 | `package.json` | `version` 2.4.0 |
 
 ### 6-3. 키와 시각
 
-- 명령 키 `bot_commands.source_key` = ``sha256(`${postedAtKst}\n${sender}\n${message}`)``. `postedAtKst` 는 봇 앱이 보낸 `postedAt`(보정 전)을 KST `YYYY-MM-DD HH:mm:ss` 로 바꾼 값이라 재전송이면 같은 키가 된다.
-- 기록 키 `workout_logs.source_key` 는 CSV 판 `parseChat`(`kakaoChat.js:277`)과 같은 방식으로 만든다: 보낸 사람 한 건이면 명령 키와 같은 입력, 함께한 회원이면 `\n${member.id}`, 여러 날이면 `\n${day}` 를 붙인다. `,` 로 나눈 둘째 부분부터는 `\n#${i}` 를 붙인다. 모두 SHA-256 이라 `importWorkoutLogs` 의 64자 hex 검사를 통과한다.
+- 명령 키 `bot_commands.source_key` = ``sha256(`${roomId}\n${chatLogId}`)``. 같은 `chatLogId` 재전송이면 같은 키가 된다(내용·시각과 무관한 멱등).
+- 기록 키 `workout_logs.source_key` 는 명령 키와 같은 입력(`${roomId}\n${chatLogId}`)에 함께한 회원이면 `\n${member.id}`, 여러 날이면 `\n${day}`, `,` 로 나눈 둘째 부분부터는 `\n#${i}` 를 붙여 해시한다. 모두 SHA-256 이라 `importWorkoutLogs` 의 64자 hex 검사를 통과한다. (CSV `parseChat` 키는 `Date\nUser\nMessage` 기반이라 봇 기록과 자동으로 겹치지 않는다 — CSV 대조는 "같은 회원·같은 분·같은 종류" 와 검수 화면이 맡는다.)
 - CSV 의 메시지 시각·본문이 알림과 글자까지 같으면 같은 키가 되어 CSV 대조 때 자동으로 빠진다. 다르면 "같은 회원·같은 분·같은 종류" 검사와 CSV 검수 화면의 "같은 날 같은 운동" 경고로 사람이 거른다.
 - 등록 시각: 날짜 표현이 없으면 보정된 `postedAt`(KST, 초까지), 날짜만 있으면 `YYYY-MM-DD`(시간 모름, CSV 판과 같다), `HH:mm` 이 있으면 그 날 그 시각.
 
@@ -282,13 +318,17 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
 ### 6-5. 구현하면서 정한 것(2.4.0)
 
 - **수정의 날짜** : 수정 내용에 날짜·시각 표현이 없으면 원래 운동 일시를 그대로 둔다(종류·시간만 바뀜). 있으면 등록과 같은 규칙으로 바꾼다.
-- **지난주와 주 밖** : 날짜 표현은 주 범위와 상관없이 먼저 읽는다. 이번 주 시작 전 7일 안이면 `지난주는 … 마감` , 그보다 앞이거나 보낸 날보다 뒤면 `이번 주(…) 기록만` 으로 답한다. 여러 날(`목금`)은 각 요일의 가장 가까운 지난 날이라, 수요일에 `월수금` 이면 금요일이 지난주라 마감 답장이다.
+- **지난주와 주 밖** : 날짜 표현은 주 범위와 상관없이 먼저 읽는다. 이번 주 시작 전 7일 안이면 `지난주는 … 마감` , 그보다 앞이거나 보낸 시각보다 뒤면(오늘의 뒤 `HH:mm` 포함) `이번 주(…) 기록만` 으로 답한다. 여러 날(`목금`)은 **그 주의** 각 요일로 고정하므로, 수요일에 `월수금` 이면 금요일은 이번 주 금요일(미래)이라 마감이 아니라 범위 안내다(예전엔 가장 가까운 지난 날이라 마감으로 잘못 답했다).
 - **사용법 답장** : 명령어(`내역`·`취소`·`수정`·`현황`)가 아니고 운동 글로도 읽히지 않으면(`parseCertification` 이 null, 예: `안녕`) 사용법 한 줄. 종류는 알지만 시간이 없으면(`헬스`) 시간 없음 답장.
-- **명령 키는 초 단위** : 같은 사람이 같은 글을 같은 초에 두 번 보내면 재전송으로 보고 한 번만 실행한다.
-- **`loadEnv`** : `bot` 은 셋이 다 있을 때만 `{ token, room, name }`, 아니면 `null`(꺼짐).
+- **멱등은 chatLogId** : `(roomId, chatLogId)` 로만 재전송을 가른다. 같은 글을 다른 메시지로 또 보내면 각각 등록된다(3-3).
+- **크래시 복구** : 실행 중 멈춰 `reply` 가 NULL 로 30초 넘게 남은 명령은 재전송이 자리를 다시 잡아 실행한다(5-2).
+- **구조화 폼 1회** : 구조화 인증 폼은 종류가 여러 개여도 보낸 사람에게 1회(2-0). 한 줄 명령의 `,` = 각각 규칙은 그대로.
+- **식별·매핑** : `senderKey` 우선, 없으면 정확한 닉네임(찾으면 `bot_senders` 저장). 함께한 회원은 정확한 닉네임만(3-2).
+- **관리자 횟수 보호** : `updateWorkoutCount`(슈퍼패스 토글 등)는 그 주에 기록이 있으면 COUNT 로 다시 세 봇 횟수를 낡은 값으로 덮지 않는다. 봇의 수정·취소는 `batchSaveWorkoutLogs` 에 `note=null` 을 줘 메모를 건드리지 않는다.
+- **`loadEnv`** : `bot` 은 셋이 다 있을 때만 `{ token, room, name }`, 아니면 `null`(꺼짐). `room` 은 chat_id.
 - **감사 로그** : `botCommand` 의 `result` 는 집계표 답장이면 `ok`, 아니면 답장 문장. 만든 기록 id(`logIds`)도 남긴다.
-- **`dateHint` 수정** : `헬스 1.5시간`·`러닝 5.5km` 의 숫자를 날짜(1/5, 5/5)로 읽던 것을 막았다(CSV 가져오기에도 적용). 사진 판별에 `2 photos` 형태를 더했다.
-- **동시 재전송** : 같은 명령이 실행 중일 때 온 재전송은 `reply: null`(5-2). 테스트는 `Promise.all` 로 같은 명령 둘 → 하나만 실행.
+- **`dateHint` 수정** : `헬스 1.5시간`·`러닝 5.5km` 의 숫자를 날짜(1/5, 5/5)로 읽던 것을 막았다(CSV 가져오기에도 적용). 사진 판별에 `2 photos`, 봇 답장(`isBotReply`) 가져오기 제외를 더했다.
+- **동시 재전송** : 같은 `chatLogId` 가 실행 중일 때 온 재전송은 `reply: null`(5-2). 테스트는 `Promise.all` 로 같은 명령 둘 → 하나만 실행.
 
 ## 7. 동시성 (큐는 두지 않는다)
 
@@ -335,7 +375,7 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
 | 위험 | 대응 |
 | --- | --- |
 | 봇 계정 정지(봇이 방에 주 30건 안팎 글을 씀) | 멘션에만 답장, 링크·홍보 문구 없음, 속도 제한. 정지되면 `BOT_TOKEN` 을 비워 끄고 집계표 복붙 + CSV 가져오기로 되돌린다 |
-| 닉네임 사칭 후 취소·수정 | 이번 주 기록만, 모든 결과가 방에 공개 답장, 감사 로그. 보낸 사람 고유값 식별은 3-2(확인 필요) |
+| 닉네임 사칭 후 취소·수정 | 이번 주 기록만, 모든 결과가 방에 공개 답장, 감사 로그. 보낸 사람은 `senderKey` 로 식별한다(3-2) |
 | 봇 폰·앱 멈춤, 알림 누락 | 답장이 없으니 회원이 바로 알고 다시 보낸다(서버가 중복을 막음). 주 마감 CSV 대조 |
 | 마감 직전 늦게 도착 | 메시지 시각(`postTime`) 기준(3-1) |
 | `+`/`,` 를 반대로 씀 | 답장의 `N회 등록` 을 보고 회원이 `취소` 후 다시 보낸다 |
@@ -346,4 +386,4 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender, created_at);
 
 - 여러 운동 규칙(`+` = 1회, `,` = 각각)을 회칙으로 공지할지.
 - 함께 운동을 `@멘션` 만 인정할지(이 문서는 멘션만), 이름만 쓴 것도 받을지.
-- 0단계 진단 항목: 알림의 멘션 표시 모양(닉네임에 공백이 있으면 `@닉네임` 경계를 어떻게 자를지 포함), 답장 위치, 여러 줄 답장, 오픈채팅의 같은 닉네임 허용 여부, 보낸 사람 고유값의 존재·유지 여부.
+- 0단계 진단은 끝났다(진단 문서 `카톡_알림봇_진단결과.md`, 저장소 밖): 멘션은 `[Mention]` 접두어, 방은 `chat_id`, 보낸 사람 고유값은 `sender_person.key` 로 확인·반영했다. 남은 것은 `senderKey` 가 방 재입장 뒤에도 유지되는지(진단 테스트 7)뿐이다.

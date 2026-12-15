@@ -1,22 +1,24 @@
 // 인증봇: 단톡방 멘션 명령 → 운동 기록 등록·수정·취소 + 이번 주 집계표 답장(docs/kakao-bot.md).
 // 횟수는 importWorkoutLogs·batchSaveWorkoutLogs 가 batch 안에서 기록 수로 다시 센다. addWorkoutLog·deleteWorkoutLog(읽고 ±1)는 쓰지 않는다.
-import { addDays, clockTime, dateHint, memberMatcher, multiDayHints, parseCertification, parseWorkouts, sha256, stripMentions } from '../../src/composables/kakaoChat.js';
+import { addDays, clockTime, dateHint, memberMatcher, multiDayHints, parseCertForm, parseCertification, parseWorkouts, sha256, stripMentions } from '../../src/composables/kakaoChat.js';
 import { getActiveMembers } from './member.js';
 import { addLog } from './systemLog.js';
 import { getWeekByDate } from './week.js';
 import { assertSuperPassAvailable, getRecordsByWeek } from './workout.js';
 import { batchSaveWorkoutLogs, importWorkoutLogs } from './workoutLog.js';
-import { nowKst, rows, toDateString } from '../util.js';
+import { nowKst, num, rows, toDateString } from '../util.js';
 
 const RATE_LIMIT = 5; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
 const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status' };
+const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 
 const R = {
-  noMember: '⚠️ 대화방 이름으로 회원을 찾지 못했어요. 관리자에게 알려 주세요.',
+  noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
   rest: '💤 이번 주는 휴식주예요.',
   minutes: (bot) => `⚠️ 운동 시간을 찾지 못했어요. 예) @${bot} 헬스 70분`,
@@ -30,6 +32,7 @@ const R = {
   noLog: (n, bot) => `⚠️ ${n ? `${n}번 ` : '이번 주 '}기록이 없어요. @${bot} 내역 으로 확인해 주세요.`,
   editOne: (bot) => `⚠️ 수정은 한 건씩 해 주세요. 예) @${bot} 수정 헬스 60분`,
   help: (bot) => `사용법: @${bot} 헬스 70분 · @${bot} 취소 · @${bot} 수정 헬스 60분 · @${bot} 내역 · @${bot} 현황`,
+  whenFailed: '⏱️ 일시 해석 실패 → 전송시각 사용',
 };
 
 /** 사용자 입력 문제: 답장으로 돌려주고 bot_commands 에 저장한다(재전송에도 같은 답). */
@@ -41,21 +44,41 @@ const parseError = (parsed, bot) => ({ count: R.count(bot), multi: R.multi, minu
 
 /**
  * 봇 앱이 넘긴 알림 한 건 → 답장 문장, 무시면 null. now 는 테스트용(epoch ms).
+ * 알림 payload: roomId(chat_id), chatLogId, threadId(앱 답장 위치용·서버는 안 씀), senderKey, senderName, text, postedAt.
  * 순서: 방·멘션 → 속도 제한 → bot_commands 자리 잡기(재전송이면 저장된 답장) → 실행 → 답장 저장.
  */
-export async function botCommand(db, bot, { room, sender, message, postedAt }, now = Date.now()) {
-  if (room !== bot.room || !message.includes(`@${bot.name}`)) return null;
-  const recent = await db.prepare('SELECT COUNT(*) AS n FROM bot_commands WHERE sender = ? AND created_at > ?').bind(sender, nowKst(new Date(now - 60_000))).first();
+export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }, now = Date.now()) {
+  if (roomId !== bot.room) return null;
+  // 접두어 떼기([Reply in thread]·[Mention], 순서 무관) + 멘션 판별([Mention] 접두어 또는 @봇이름)
+  let msg = String(text);
+  let mentioned = false;
+  for (let m; (m = /^\[(Reply in thread|Mention)\]\s*/.exec(msg)); ) {
+    if (m[1] === 'Mention') mentioned = true;
+    msg = msg.slice(m[0].length);
+  }
+  if (!mentioned && !msg.includes(`@${bot.name}`)) return null;
+
+  const recent = await db.prepare('SELECT COUNT(*) AS n FROM bot_commands WHERE sender_key = ? AND created_at > ?').bind(senderKey, nowKst(new Date(now - 60_000))).first();
   if (recent.n >= RATE_LIMIT) return null;
 
-  const base = `${nowKst(new Date(postedAt))}\n${sender}\n${message}`; // 보정 전 시각: 재전송이면 같은 키
+  const base = `${roomId}\n${chatLogId}`; // 멱등 키: 같은 chatLogId 가 다시 와도 한 번만 등록
   const key = await sha256(base);
-  const claim = await db.prepare('INSERT INTO bot_commands (source_key, sender, created_at) VALUES (?, ?, ?) ON CONFLICT (source_key) DO NOTHING').bind(key, sender, nowKst(new Date(now))).run();
-  if (!claim.meta.changes) return (await db.prepare('SELECT reply FROM bot_commands WHERE source_key = ?').bind(key).first())?.reply ?? null;
+  const claim = await db
+    .prepare('INSERT INTO bot_commands (source_key, sender, sender_key, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (source_key) DO NOTHING')
+    .bind(key, senderName, senderKey, nowKst(new Date(now)))
+    .run();
+  if (!claim.meta.changes) {
+    const row = await db.prepare('SELECT reply, created_at FROM bot_commands WHERE source_key = ?').bind(key).first();
+    if (row?.reply != null) return row.reply;
+    // 앞 요청이 끝내지 못하고(크래시) reply NULL 로 30초 넘게 남았으면 자리를 다시 잡아 실행한다(영구히 막히지 않게)
+    if (!row || row.created_at > nowKst(new Date(now - 30_000))) return null;
+    const reclaim = await db.prepare('UPDATE bot_commands SET created_at = ? WHERE source_key = ? AND reply IS NULL AND created_at = ?').bind(nowKst(new Date(now)), key, row.created_at).run();
+    if (!reclaim.meta.changes) return null; // 다른 재전송이 먼저 가져갔다
+  }
 
-  // 폰 시계 오차·조작: 1분 넘게 미래거나 5분 넘게 과거면 서버 시각
-  const at = postedAt > now + 60_000 || postedAt < now - 300_000 ? now : postedAt;
-  const ctx = { bot, sender, message, base, posted: nowKst(new Date(at)), command: '', memberId: null, logIds: [] };
+  // 폰 시계: 1분 넘게 미래면 서버 시각. 과거는 24시간까지 믿는다(일요일 23:58 글이 00:04 에 처리돼도 그 주로 센다)
+  const at = postedAt > now + 60_000 || postedAt < now - 86_400_000 ? now : postedAt;
+  const ctx = { bot, roomId, senderKey, senderName, message: msg, base, posted: nowKst(new Date(at)), command: '', memberId: null, logs: [] };
   let reply;
   try {
     reply = await run(db, ctx);
@@ -70,33 +93,48 @@ export async function botCommand(db, bot, { room, sender, message, postedAt }, n
     }
   }
   await db
-    .prepare('UPDATE bot_commands SET member_id = ?, command = ?, log_ids = ?, reply = ? WHERE source_key = ?')
-    .bind(ctx.memberId, ctx.command, JSON.stringify(ctx.logIds), reply, key)
+    .prepare('UPDATE bot_commands SET member_id = ?, command = ?, logs = ?, reply = ? WHERE source_key = ?')
+    .bind(ctx.memberId, ctx.command, JSON.stringify(ctx.logs), reply, key)
     .run();
-  await addLog(db, 'botCommand', { sender, command: ctx.command, message, result: reply.startsWith('💨') ? 'ok' : reply, logIds: ctx.logIds });
+  await addLog(db, 'botCommand', { sender: senderName, command: ctx.command, message: msg, result: reply.startsWith('💨') ? 'ok' : reply, logIds: ctx.logs.map((l) => l.id) });
   return reply;
 }
 
 async function run(db, ctx) {
   const { bot, message, posted } = ctx;
   const members = await getActiveMembers(db);
-  const match = memberMatcher(members);
-  const me = match(ctx.sender);
+  const match = memberMatcher(members, false); // 봇은 정확한 닉네임만(🍷나 가 🍷회원나 로 잘못 붙지 않게)
+
+  // 보낸 사람: senderKey 매핑 우선 → 정확한 닉네임(찾으면 매핑 저장) → 실패
+  let me = null;
+  if (ctx.senderKey) {
+    const row = await db.prepare('SELECT member_id FROM bot_senders WHERE room = ? AND sender_key = ?').bind(ctx.roomId, ctx.senderKey).first();
+    if (row) me = members.find((m) => m.id === row.member_id) || null;
+  }
+  if (!me) {
+    me = match(ctx.senderName);
+    if (me && ctx.senderKey) {
+      await db.prepare('INSERT INTO bot_senders (room, sender_key, member_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (room, sender_key) DO NOTHING').bind(ctx.roomId, ctx.senderKey, me.id, nowKst()).run();
+    }
+  }
   if (!me) fail(R.noMember);
   ctx.memberId = me.id;
+
   const week = await getWeekByDate(db, posted);
   if (!week) fail(R.noWeek);
   if (week.is_rest_week) fail(R.rest);
 
   const { names, rest } = stripMentions(message);
   const buddyNames = names.filter((n) => n !== bot.name);
+  const form = parseCertForm(message); // 구조화 인증 폼(운동종류·운동시간 라벨)
   const [word, ...words] = rest.split(' ');
-  const n = /^\d+$/.test(words[0] ?? '') ? Number(words[0]) : null;
-  ctx.command = COMMANDS[word] ?? (rest && !message.includes('\n') ? 'register' : 'help');
+  const nm = /^(\d+)번?$/.exec(words[0] ?? ''); // '취소 2' · '취소 2번' 둘 다
+  const n = nm ? Number(nm[1]) : null;
+  ctx.command = COMMANDS[word] ?? (form || (rest && !message.includes('\n')) ? 'register' : 'help');
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
     case 'register':
-      return register(W, rest, buddyNames);
+      return register(W, rest, buddyNames, form);
     case 'list': {
       const logs = await weekLogs(W, me.id);
       return logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join(' ') : '이번 주 기록이 없어요.';
@@ -116,30 +154,44 @@ async function run(db, ctx) {
 function whenOf({ week, ctx }, text) {
   const { time, rest } = clockTime(text);
   const postedDate = ctx.posted.slice(0, 10);
-  const days = multiDayHints(rest, postedDate, ANY_WEEK).map((d) => d.date);
+  const days = multiDayHints(rest, postedDate, week).map((d) => d.date); // 요일은 이번 주 안으로 고정
   const hint = days.length ? null : dateHint(rest, postedDate, ANY_WEEK);
   const dates = days.length ? days : hint ? [hint.date] : time ? [postedDate] : [];
   for (const d of dates) {
     if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
     if (d < week.start_date || d > postedDate) fail(R.range(week));
+    if (time && `${d} ${time}:00` > ctx.posted) fail(R.range(week)); // 오늘의 미래 시각 거부
   }
   return { rest, multi: days.length > 0, dates: dates.map((d) => (time ? `${d} ${time}:00` : d)) };
 }
 
-async function register(W, body, buddyNames) {
+async function register(W, body, buddyNames, form) {
   const { db, ctx, me, week } = W;
-  if (!parseCertification(clockTime(body).rest)) return R.help(W.bot); // "안녕" 처럼 운동 글이 아니면 사용법
+  let whenText, workoutText;
+  const notes = [];
+  if (form) {
+    // 구조화 폼: 운동 1건 = 1회(종류가 여러 개여도). 종류 구분자(,»·/)를 + 로 바꿔 한 건으로 합친다(기록 종류는 처음 것)
+    whenText = form.when || '';
+    workoutText = `${form.type.replace(/\s*[,»·/]\s*/g, '+')} ${form.dur}`;
+  } else {
+    if (!parseCertification(clockTime(body).rest)) return R.help(W.bot); // "안녕" 처럼 운동 글이 아니면 사용법
+    whenText = body;
+    workoutText = null; // 아래에서 when.rest 로
+  }
+
   const buddies = [];
   for (const name of buddyNames) {
     const m = W.match(name);
     if (!m) fail(`${R.noMember} (@${name})`);
     if (m.id !== me.id && !buddies.includes(m)) buddies.push(m);
   }
-  const when = whenOf(W, body);
-  const parsed = parseWorkouts(when.rest);
+
+  const when = whenOf(W, whenText);
+  if (form && form.when && !when.dates.length) notes.push(R.whenFailed); // 일시를 적었는데 못 읽으면 전송시각 사용 안내
+  const parsed = parseWorkouts(workoutText ?? when.rest);
   if (parsed.error) fail(parseError(parsed, W.bot));
 
-  // 기록 키: CSV 판 parseChat 과 같은 입력 + 함께한 회원 id, 여러 날의 날짜, ',' 로 나눈 둘째 부분부터 #i
+  // 기록 키: 멱등 키(roomId+chatLogId) + 함께한 회원 id, 여러 날의 날짜, ',' 로 나눈 둘째 부분부터 #i
   const targets = [me, ...buddies];
   const items = [];
   for (const at of when.dates.length ? when.dates : [ctx.posted]) {
@@ -151,28 +203,27 @@ async function register(W, body, buddyNames) {
     }
   }
 
-  // 함께 운동 이중 등록: 같은 날·같은 종류 기록이 다른 사람의 봇 명령으로 이미 들어갔으면 넣지 않는다
-  const byOthers = await rows(
+  // 함께 운동 이중 등록: 같은 종류 기록이 다른 사람의 봇 명령으로 3시간 안에 이미 들어갔으면 넣지 않는다
+  const buddyRows = await rows(
     db
       .prepare(
-        `SELECT l.member_id, substr(l.workout_date, 1, 10) AS day, l.workout_type, c.member_id AS by_id
-         FROM bot_commands c, json_each(c.log_ids) j JOIN workout_logs l ON l.id = j.value
-         WHERE c.member_id <> ? AND l.member_id IN (SELECT value FROM json_each(?)) AND substr(l.workout_date, 1, 10) BETWEEN ? AND ?`,
+        `SELECT l.member_id, l.workout_type, l.workout_date, c.member_id AS by_id
+         FROM bot_commands c, json_each(c.logs) j JOIN workout_logs l ON l.id = json_extract(j.value, '$.id')
+         WHERE c.member_id <> ? AND c.command = 'register' AND l.member_id IN (SELECT value FROM json_each(?)) AND substr(l.workout_date, 1, 10) BETWEEN ? AND ?`,
       )
       .bind(me.id, JSON.stringify(targets.map((t) => t.id)), week.start_date, week.end_date),
   );
-  const takenBy = new Map(byOthers.map((r) => [`${r.member_id}|${r.day}|${r.workout_type}`, r.by_id]));
   const skippedBy = new Set();
   const fresh = items.filter((it) => {
-    const by = takenBy.get(`${it.memberId}|${it.workout_date.slice(0, 10)}|${it.workout_type}`);
-    if (by) skippedBy.add(by);
-    return !by;
+    const hit = buddyRows.find((r) => r.member_id === it.memberId && r.workout_type === it.workout_type && Math.abs(msOf(r.workout_date) - msOf(it.workout_date)) <= BUDDY_WINDOW_MS);
+    if (hit) skippedBy.add(hit.by_id);
+    return !hit;
   });
-  const { added } = fresh.length ? await importWorkoutLogs(db, week.year, week.month, week.week_number, fresh) : { added: [] };
-  ctx.logIds = added.map((l) => l.id);
+  const { added } = fresh.length ? await importWorkoutLogs(db, week.year, week.month, week.week_number, fresh, { skipSameWorkout: true }) : { added: [] };
+  ctx.logs = added.map((l) => ({ id: l.id, member_id: l.member_id, workout_type: l.workout_type, duration_minutes: l.duration_minutes, workout_date: l.workout_date }));
 
-  const notes = skippedBy.size ? [R.buddy([...skippedBy].map((id) => W.members.find((m) => m.id === id)?.name ?? '').join('·'))] : [];
-  if (!added.length) return tally(W, new Map(), notes.length ? notes : [R.exists]);
+  const buddyNote = skippedBy.size ? [R.buddy([...skippedBy].map((id) => W.members.find((m) => m.id === id)?.name ?? '').join('·'))] : [];
+  if (!added.length) return tally(W, new Map(), [...notes, ...(buddyNote.length ? buddyNote : [R.exists])]);
   const marks = new Map();
   for (const m of targets) {
     const mine = added.filter((l) => l.member_id === m.id);
@@ -180,9 +231,10 @@ async function register(W, body, buddyNames) {
     const short = [...new Set(mine.filter((l) => MIN_OK[l.workout_type] && l.duration_minutes < MIN_OK[l.workout_type][0]).map((l) => `(${l.workout_type} ${MIN_OK[l.workout_type][1]} 미만)`))];
     marks.set(m.id, [' ✅', ...short].join(' '));
   }
+  const allNotes = [...notes, ...buddyNote];
   const mineCount = added.filter((l) => l.member_id === me.id).length;
-  if (mineCount > 1) notes.unshift(`✅ ${mineCount}회 등록`);
-  return tally(W, marks, notes);
+  if (mineCount > 1) allNotes.unshift(`✅ ${mineCount}회 등록`);
+  return tally(W, marks, allNotes);
 }
 
 /** 이번 주 그 회원 기록, 번호 순(운동 일시 → created_at → rowid). */
@@ -201,14 +253,12 @@ async function pickLog(W, n) {
 }
 
 /**
- * 회원별 수정·삭제를 batchSaveWorkoutLogs 로(메모는 그대로 넘기고 슈퍼패스는 null = 유지). changes: Map(memberId → { updates, deletes }).
+ * 회원별 수정·삭제를 batchSaveWorkoutLogs 로(메모·슈퍼패스는 null = 유지, 낡은 값 덮어쓰기 방지). changes: Map(memberId → { updates, deletes }).
  * 슈퍼패스 규칙은 모든 회원을 먼저 검사해 하나라도 걸리면 아무것도 바꾸지 않는다.
  */
 async function saveLogs({ db, week }, changes) {
-  const notes = new Map();
   for (const [memberId, { deletes }] of changes) {
-    const rec = await db.prepare('SELECT note, super_pass FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?').bind(memberId, week.year, week.month, week.week_number).first();
-    notes.set(memberId, rec?.note ?? '');
+    const rec = await db.prepare('SELECT super_pass FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?').bind(memberId, week.year, week.month, week.week_number).first();
     if (rec?.super_pass === 1 && deletes.length) {
       const left = await db
         .prepare('SELECT COUNT(*) AS n FROM workout_logs WHERE member_id = ? AND substr(workout_date, 1, 10) BETWEEN ? AND ? AND id NOT IN (SELECT value FROM json_each(?))')
@@ -218,7 +268,7 @@ async function saveLogs({ db, week }, changes) {
     }
   }
   for (const [memberId, { updates, deletes }] of changes) {
-    await batchSaveWorkoutLogs(db, memberId, week.year, week.month, week.week_number, [], updates, deletes, notes.get(memberId), null);
+    await batchSaveWorkoutLogs(db, memberId, week.year, week.month, week.week_number, [], updates, deletes, null, null);
   }
 }
 
@@ -226,20 +276,32 @@ async function cancel(W, n) {
   const { db, me, week } = W;
   const target = await pickLog(W, n);
   let ids = [target.id];
+  let snaps = null;
   if (n === null) {
     // 자기 명령으로 만든 기록이면 그 명령의 기록 전부(함께한 회원 몫·여러 부분·여러 날)
     const cmd = await db
-      .prepare("SELECT log_ids FROM bot_commands WHERE member_id = ? AND command = 'register' AND EXISTS (SELECT 1 FROM json_each(log_ids) WHERE value = ?)")
+      .prepare("SELECT logs FROM bot_commands WHERE member_id = ? AND command = 'register' AND EXISTS (SELECT 1 FROM json_each(logs) WHERE json_extract(value, '$.id') = ?)")
       .bind(me.id, target.id)
       .first();
-    if (cmd) ids = JSON.parse(cmd.log_ids);
+    if (cmd) {
+      snaps = JSON.parse(cmd.logs);
+      ids = snaps.map((s) => s.id);
+    }
   }
+  const snapById = new Map((snaps || []).map((s) => [s.id, s]));
   // 지울 기록은 DB 에서 회원·주 범위와 함께 다시 읽는다(batchSaveWorkoutLogs 의 DELETE 는 id 로만 지운다)
   const doomed = await rows(
-    db.prepare('SELECT id, member_id FROM workout_logs WHERE id IN (SELECT value FROM json_each(?)) AND substr(workout_date, 1, 10) BETWEEN ? AND ?').bind(JSON.stringify(ids), week.start_date, week.end_date),
+    db
+      .prepare('SELECT id, member_id, workout_type, duration_minutes, workout_date FROM workout_logs WHERE id IN (SELECT value FROM json_each(?)) AND substr(workout_date, 1, 10) BETWEEN ? AND ?')
+      .bind(JSON.stringify(ids), week.start_date, week.end_date),
   );
   const changes = new Map();
   for (const l of doomed) {
+    // 함께한 회원 몫은 그 회원이 생성 뒤 고쳤으면 지우지 않는다(태그한 사람의 취소가 남의 수정본을 지우지 않게)
+    if (l.member_id !== me.id) {
+      const s = snapById.get(l.id);
+      if (s && !(s.workout_type === l.workout_type && num(s.duration_minutes) === num(l.duration_minutes) && s.workout_date === l.workout_date)) continue;
+    }
     if (!changes.has(l.member_id)) changes.set(l.member_id, { updates: [], deletes: [] });
     changes.get(l.member_id).deletes.push(l.id);
   }

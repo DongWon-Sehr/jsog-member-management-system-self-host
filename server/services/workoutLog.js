@@ -43,10 +43,12 @@ export async function batchSaveWorkoutLogs(db, memberId, year, month, weekNumber
   }
 
   const existing = await db
-    .prepare('SELECT count, super_pass FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?')
+    .prepare('SELECT count, super_pass, note FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?')
     .bind(text(memberId), num(year), num(month), num(weekNumber))
     .first();
   const newSuperPass = superPass === undefined || superPass === null ? existing?.super_pass === 1 : toBoolean(superPass);
+  // weeklyNote 가 null/undefined 면 기존 메모를 그대로 둔다(봇이 낡은 값으로 메모를 덮지 않게 — 슈퍼패스와 같은 방식)
+  const newNote = weeklyNote === undefined || weeklyNote === null ? (existing?.note ?? '') : weeklyNote;
   if (newSuperPass) {
     // 저장 뒤 그 주 횟수: 주 범위가 있으면 남는 기록 + 추가분, 없으면 기존 횟수에서 계산
     const after = week
@@ -60,7 +62,7 @@ export async function batchSaveWorkoutLogs(db, memberId, year, month, weekNumber
 
   const ts = nowKst();
   const added = adds.map((l) => newLog(memberId, l, ts));
-  const record = { memberId, year, month, weekNumber, superPass: newSuperPass, note: weeklyNote };
+  const record = { memberId, year, month, weekNumber, superPass: newSuperPass, note: newNote };
   const recordStmt = week
     ? upsertRecordStatement(db, record, ts, `(SELECT COUNT(*) FROM workout_logs WHERE member_id = ? AND substr(workout_date, 1, 10) BETWEEN ? AND ?)`, [text(memberId), week.start_date, week.end_date])
     : upsertRecordStatement(db, { ...record, count: Math.max(0, num(existing?.count) + adds.length - deletes.length) }, ts);
@@ -83,8 +85,9 @@ const sameWorkout = (memberId, workoutDate, type) => `${memberId}|${String(worko
  * 카카오톡 대화에서 가져온(검수를 마친) 기록을 한 주에 넣는다. items: [{ memberId, workout_date, workout_type, duration_minutes, source_key }].
  * 건너뜀: 이미 들어간 source_key(같은 메시지), 같은 회원·같은 일시(분)·같은 종류가 이미 있는 것. 하루 여러 번 인증은 그대로 둔다.
  * 넣은 회원마다 그 주 횟수를 기록 수로 다시 센다(슈퍼패스·메모는 그대로). 전부 한 batch(트랜잭션).
+ * skipSameWorkout=true 면 "같은 회원·같은 분·같은 종류" 검사를 하지 않는다(봇: 멱등은 source_key(roomId+chatLogId)로만, 같은 날 같은 운동 두 번 허용).
  */
-export async function importWorkoutLogs(db, year, month, weekNumber, items) {
+export async function importWorkoutLogs(db, year, month, weekNumber, items, { skipSameWorkout = false } = {}) {
   const week = await getWeek(db, year, month, weekNumber);
   if (!week) throw new Error('[주차 지정 오류] 운동 주차가 아닌 주에는 기록을 가져올 수 없습니다. 휴식주간이 아닌지 확인해주세요.');
   const list = Array.isArray(items) ? items : [];
@@ -103,16 +106,16 @@ export async function importWorkoutLogs(db, year, month, weekNumber, items) {
       )
     : [];
   const seenKeys = new Set(existing.map((l) => l.source_key).filter(Boolean));
-  const seenWorkouts = new Set(existing.map((l) => sameWorkout(l.member_id, l.workout_date, l.workout_type)));
+  const seenWorkouts = skipSameWorkout ? null : new Set(existing.map((l) => sameWorkout(l.member_id, l.workout_date, l.workout_type)));
 
   const ts = nowKst();
   const added = [];
   for (const r of list) {
     const log = { ...newLog(r.memberId, r, ts), source_key: r.source_key };
     const key = sameWorkout(log.member_id, log.workout_date, log.workout_type);
-    if (seenKeys.has(log.source_key) || seenWorkouts.has(key)) continue;
+    if (seenKeys.has(log.source_key) || seenWorkouts?.has(key)) continue;
     seenKeys.add(log.source_key);
-    seenWorkouts.add(key);
+    seenWorkouts?.add(key);
     added.push(log);
   }
   const touched = [...new Set(added.map((l) => l.member_id))];

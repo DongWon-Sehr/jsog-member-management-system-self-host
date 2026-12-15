@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { botCommand } from '../server/services/bot.js';
+import { updateWorkoutCount } from '../server/services/workout.js';
 import { nowKst } from '../server/util.js';
-import { lastTally, memberMatcher } from '../src/composables/kakaoChat.js';
+import { lastTally, memberMatcher, sha256 } from '../src/composables/kakaoChat.js';
 import { addMember, addWeek, makeApp } from './helpers.js';
 
-const BOT = { token: 'bot-token-0123456789abcdef', room: '테스트방', name: '인증봇' };
+// BOT_ROOM 은 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽 숫자).
+const BOT = { token: 'bot-token-0123456789abcdef', room: '18502213383191164', name: '인증봇' };
 const BINDINGS = { BOT_TOKEN: BOT.token, BOT_ROOM: BOT.room, BOT_NAME: BOT.name };
 const at = (kst) => Date.parse(`${kst.replace(' ', 'T')}+09:00`);
 const A = '🐶회원가';
 const B = '🍷회원나';
 const C = '🌴회원다';
+const keyOf = (name) => `key-${name}`;
 
 /** 이번 주 = 2026-12-14(월) ~ 12-20(일), 12월 3주차. 지난주 2주차, 다음 주는 휴식주. */
 function setup() {
@@ -20,10 +23,28 @@ function setup() {
   addWeek(app.raw, { year: 2026, month: 12, week_number: 0, start_date: '2026-12-21', end_date: '2026-12-27', is_rest_week: 1 });
   const ids = Object.fromEntries([A, B, C].map((name) => [name, addMember(app.raw, { name })]));
   let clock = at('2026-12-16 12:00:00');
-  /** 명령 하나. 기본은 1분씩 뒤 시각(속도 제한에 안 걸리게), opts.at 으로 메시지 시각, opts.now 로 서버 시각. */
+  let chatLog = 100000;
+  /**
+   * 명령 하나. 기본은 1분씩 뒤 시각(속도 제한에 안 걸리게)·새 chatLogId(새 메시지).
+   * opts.at 메시지 시각, opts.now 서버 시각, opts.chatLogId 재전송용(같은 값), opts.senderKey, opts.raw 전체 본문, opts.threadId.
+   */
   const send = (sender, text, opts = {}) => {
     const postedAt = opts.at ?? (clock += 61_000);
-    return botCommand(app.db, BOT, { room: BOT.room, sender, message: `@${BOT.name} ${text}`, postedAt }, opts.now ?? postedAt);
+    const chatLogId = opts.chatLogId ?? String(++chatLog);
+    return botCommand(
+      app.db,
+      BOT,
+      {
+        roomId: BOT.room,
+        chatLogId,
+        threadId: opts.threadId ?? 0,
+        senderKey: opts.senderKey ?? keyOf(sender),
+        senderName: sender,
+        text: opts.raw ?? `@${BOT.name} ${text}`,
+        postedAt,
+      },
+      opts.now ?? postedAt,
+    );
   };
   const logs = (name) => app.raw.prepare('SELECT * FROM workout_logs WHERE member_id = ? ORDER BY workout_date, rowid').all(ids[name]);
   const count = (name, week = 3) => app.raw.prepare('SELECT count FROM workout_records WHERE member_id = ? AND year = 2026 AND month = 12 AND week_number = ?').get(ids[name], week)?.count ?? 0;
@@ -39,14 +60,15 @@ test('경로: BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 400·
   assert.equal((await post(off, {})).status, 404);
 
   const { app } = setup();
-  const body = { room: BOT.room, sender: A, message: `@${BOT.name} 현황`, postedAt: Date.now() };
+  const body = { roomId: BOT.room, chatLogId: '1', senderKey: keyOf(A), senderName: A, text: `@${BOT.name} 현황`, postedAt: Date.now() };
   assert.equal((await post(app, body, { authorization: 'Bearer wrong' })).status, 401);
   assert.equal((await post(app, body, { authorization: '' })).status, 401);
   assert.equal((await post(app, '{not json')).status, 400);
   assert.equal((await post(app, { ...body, postedAt: 'x' })).status, 400);
-  assert.equal((await post(app, { ...body, message: 'x'.repeat(9000) })).status, 413);
-  assert.deepEqual(await (await post(app, { ...body, room: '다른방' })).json(), { reply: null });
-  assert.deepEqual(await (await post(app, { ...body, message: '헬스 70분' })).json(), { reply: null });
+  assert.equal((await post(app, { ...body, senderKey: '' })).status, 400);
+  assert.equal((await post(app, { ...body, text: 'x'.repeat(9000) })).status, 413);
+  assert.deepEqual(await (await post(app, { ...body, roomId: '999' })).json(), { reply: null });
+  assert.deepEqual(await (await post(app, { ...body, text: '헬스 70분' })).json(), { reply: null });
 
   // 오늘이 든 주가 있으면 실제 시각으로 현황 답장
   const today = nowKst().slice(0, 10);
@@ -99,12 +121,53 @@ test('파싱: + 는 1회, , 는 각각, 구분 없는 여러 운동·횟수·모
   await send(C, '어제 요가 50분');
   assert.deepEqual(logs(C).map((l) => l.workout_date), ['2026-12-14 07:30:00', '2026-12-15']);
 
+  // '2번째'(순서 표현)는 횟수 오류가 아니다. B 는 앞서 2회(요가·러닝) + 1 = 3
+  assert.match(await send(B, '헬스 70분 (2번째)'), /✅/);
+  assert.equal(count(B), 3);
+
   const { send: send2, logs: logs2 } = setup();
   await send2(A, '월화 헬스 50분', { at: at('2026-12-16 21:00:00') });
   assert.deepEqual(logs2(A).map((l) => l.workout_date), ['2026-12-14', '2026-12-15']);
 });
 
-test('함께 운동: @멘션만, 이중 등록 방지, 보낸 사람 취소는 그 명령 전부, 함께한 사람 취소는 자기 것만', async () => {
+test('구조화 인증 폼: 종류 여러 개여도 1회(처음 종류), 같이한 사람 @멘션, 일시 해석 실패 안내', async () => {
+  const { send, logs, count, line } = setup();
+  const reply = await send(A, `운동인증\n- 운동종류: 헬스, 러닝\n- 운동시간: 70분\n- 같이한 사람: @${B}`, { at: at('2026-12-16 09:00:00') });
+  assert.equal(count(A), 1); // 종류 2개여도 1회
+  assert.equal(count(B), 1); // 같이한 사람도 1회
+  assert.deepEqual(logs(A).map((l) => [l.workout_type, l.duration_minutes]), [['헬스', 70]]); // 기록 종류는 처음 것
+  assert.match(line(reply, A), /✅/);
+
+  // 운동인증 제목이 없어도 멘션 + 내용이면 등록. 일시를 못 읽으면 전송시각 + 안내
+  const r2 = await send(C, '운동인증\n- 운동일시: 운동 끝나고\n- 운동종류: 요가\n- 운동시간: 50분', { at: at('2026-12-16 10:00:00') });
+  assert.match(r2, /일시 해석 실패/);
+  assert.equal(count(C), 1);
+  assert.deepEqual(logs(C).map((l) => [l.workout_type, l.workout_date]), [['요가', '2026-12-16 10:00:00']]);
+});
+
+test('식별: senderKey 매핑 우선(닉네임 바뀌어도), 정확한 닉네임만', async () => {
+  const { app, ids, send, count } = setup();
+  await send(A, '헬스 70분', { senderKey: 'kkey-A' });
+  assert.equal(count(A), 1);
+  assert.equal(app.raw.prepare('SELECT member_id FROM bot_senders WHERE room = ? AND sender_key = ?').get(BOT.room, 'kkey-A').member_id, ids[A]);
+  // 닉네임이 바뀌어도 senderKey 로 A 로 식별
+  await send('🐶딴닉네임', '요가 50분', { senderKey: 'kkey-A' });
+  assert.equal(count(A), 2);
+  // 부분 닉네임은 안 붙는다(🍷나 ≠ 🍷회원나)
+  assert.match(await send('🍷나', '헬스 70분', { senderKey: 'kkey-new' }), /회원을 찾지 못했어요/);
+});
+
+test('접두어·멘션 판별: [Mention]/[Reply in thread] 떼기, @봇 없이 [Mention] 만으로도', async () => {
+  const { send, count } = setup();
+  await send(A, '', { raw: '[Mention] 헬스 70분', chatLogId: 'p1' });
+  assert.equal(count(A), 1);
+  await send(B, '', { raw: `[Reply in thread] [Mention] @${BOT.name} 요가 50분`, chatLogId: 'p2' });
+  assert.equal(count(B), 1);
+  // 접두어·@봇 전혀 없음 → 무시
+  assert.equal(await send(C, '', { raw: '헬스 70분', chatLogId: 'p3' }), null);
+});
+
+test('함께 운동: @멘션만, 이중 등록 방지(3시간 창), 보낸 사람 취소는 그 명령 전부(고쳐진 몫은 제외), 함께한 사람 취소는 자기 것만', async () => {
   const { send, logs, count, line } = setup();
   assert.match(await send(A, '@없는사람 헬스 70분'), /회원을 찾지 못했어요.*\(@없는사람\)/);
   assert.equal(logs(A).length, 0);
@@ -114,7 +177,7 @@ test('함께 운동: @멘션만, 이중 등록 방지, 보낸 사람 취소는 �
     assert.equal(count(n), 1);
     assert.equal(line(reply, n), `${n} : 1 ✅`);
   }
-  // B 가 같은 운동을 따로 올리면 넣지 않는다
+  // B 가 같은 운동을 따로 올리면 넣지 않는다(3시간 안)
   const dup = await send(B, '헬스 70분');
   assert.match(dup, new RegExp(`ℹ️ ${A}님이 이미 함께 등록했어요`));
   assert.equal(count(B), 1);
@@ -131,8 +194,18 @@ test('함께 운동: @멘션만, 이중 등록 방지, 보낸 사람 취소는 �
   assert.deepEqual(logs(B).map((l) => l.workout_type), ['요가']);
 });
 
+test('함께 운동 취소: 함께한 사람이 자기 몫을 고쳤으면 태그한 사람의 취소가 지우지 않는다', async () => {
+  const { send, logs, count } = setup();
+  await send(A, `@${B} 헬스 70분`);
+  await send(B, '수정 요가 60분'); // B 가 자기 몫(함께 등록된 헬스)을 요가로 고침
+  assert.deepEqual(logs(B).map((l) => [l.workout_type, l.duration_minutes]), [['요가', 60]]);
+  await send(A, '취소'); // A 몫만 지워지고 B 의 수정본은 남는다
+  assert.deepEqual([count(A), count(B)], [0, 1]);
+  assert.deepEqual(logs(B).map((l) => l.workout_type), ['요가']);
+});
+
 test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" 는 마감, 주 밖·미래 거부, 휴식주·주차 없음, 시계 보정', async () => {
-  const { app, send, logs, count } = setup();
+  const { send, logs, count } = setup();
   await send(A, '헬스 70분', { at: at('2026-12-20 23:59:59') });
   assert.equal(count(A, 3), 1);
 
@@ -141,31 +214,50 @@ test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" �
   assert.equal(await send(B, '일요일 헬스 70분'), '⚠️ 지난주는 일요일 23:59:59 에 마감됐어요');
   assert.equal(await send(B, '12/1 헬스 70분'), '⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.');
   assert.equal(await send(B, '12/19 헬스 70분'), '⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.'); // 미래
+  // 오늘의 미래 시각도 거부
+  assert.equal(await send(B, '18:00 헬스 70분', { at: at('2026-12-16 09:00:00') }), '⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.');
+  // 수요일 월수금: 금(미래)은 지난주 마감이 아니라 범위 안내
+  assert.equal(await send(B, '월수금 헬스 50분', { at: at('2026-12-16 21:00:00') }), '⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.');
   assert.equal(count(B), 0);
   assert.equal(await send(B, '헬스 70분', { at: at('2027-03-01 12:00:00') }), '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.');
 
-  // postedAt 이 5분 넘게 과거면 서버 시각(마감 뒤 폰 시계 조작 방지)
-  await send(C, '헬스 70분', { at: at('2026-12-13 23:00:00'), now: at('2026-12-16 09:00:00') });
-  assert.equal(count(C, 2), 0);
+  // postedAt 이 미래면 서버 시각(24시간 안 과거는 믿는다)
+  await send(C, '헬스 70분', { at: at('2026-12-19 09:00:00'), now: at('2026-12-16 09:00:00') });
   assert.deepEqual(logs(C).map((l) => l.workout_date), ['2026-12-16 09:00:00']);
 });
 
-test('중복: 재전송은 1번만 실행하고 같은 답장, 취소 재전송은 1건만, 같은 분·같은 종류는 이미 등록', async () => {
+test('중복: 재전송(같은 chatLogId)은 1번만·같은 답장, 취소 재전송은 1건만, 같은 분·같은 종류도 각각 등록', async () => {
   const { send, logs, count } = setup();
   const t = at('2026-12-16 08:00:00');
-  const first = await send(A, '헬스 70분', { at: t });
-  assert.equal(await send(A, '헬스 70분', { at: t, now: t + 30_000 }), first);
+  const first = await send(A, '헬스 70분', { at: t, chatLogId: 'cl-1' });
+  assert.equal(await send(A, '헬스 70분', { at: t, now: t + 30_000, chatLogId: 'cl-1' }), first);
   assert.equal(count(A), 1);
 
   await send(A, '요가 50분', { at: at('2026-12-16 09:00:00') });
-  const c = at('2026-12-16 10:00:00');
-  await send(A, '취소', { at: c });
-  await send(A, '취소', { at: c, now: c + 10_000 });
+  await send(A, '취소', { at: at('2026-12-16 10:00:00'), chatLogId: 'cl-cancel' });
+  await send(A, '취소', { at: at('2026-12-16 10:00:00'), now: at('2026-12-16 10:00:10'), chatLogId: 'cl-cancel' });
   assert.deepEqual(logs(A).map((l) => l.workout_type), ['헬스']);
 
-  // 다른 메시지지만 같은 회원·같은 분·같은 종류
-  assert.match(await send(A, '헬스 70분 !', { at: t + 20_000 }), /^💨.*\nℹ️ 이미 등록된 기록이에요\./);
+  // 다른 메시지(다른 chatLogId)면 같은 분·같은 종류여도 각각 등록(멱등은 chatLogId 로만)
+  assert.match(await send(A, '헬스 70분 !', { at: t + 20_000 }), /^💨/);
+  assert.equal(count(A), 2);
+});
+
+test('크래시로 reply NULL 로 남은 명령은 30초 뒤 재전송이 다시 실행한다', async () => {
+  const { app, send, count } = setup();
+  const key = await sha256(`${BOT.room}\ncl-stale`);
+  const old = nowKst(new Date(at('2026-12-16 12:00:00') - 40_000)); // 40초 전
+  app.raw.prepare("INSERT INTO bot_commands (source_key, sender, sender_key, command, logs, reply, created_at) VALUES (?, ?, ?, 'register', '[]', NULL, ?)").run(key, A, keyOf(A), old);
+  assert.match(await send(A, '헬스 70분', { at: at('2026-12-16 12:00:00'), chatLogId: 'cl-stale' }), /^💨/);
   assert.equal(count(A), 1);
+});
+
+test('번호 명령: 취소 1번·수정 2번 형태도 번호로 읽는다', async () => {
+  const { send, logs } = setup();
+  await send(A, '헬스 70분', { at: at('2026-12-15 08:00:00') });
+  await send(A, '요가 50분', { at: at('2026-12-16 08:00:00') });
+  await send(A, '취소 1번'); // 1번 = 15일 헬스(가장 최근이 아니다)
+  assert.deepEqual(logs(A).map((l) => l.workout_type), ['요가']);
 });
 
 test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유지, 슈퍼패스 규칙', async () => {
@@ -198,6 +290,16 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
   assert.deepEqual({ ...rec() }, { note: '관리자 메모', super_pass: 1 });
 });
 
+test('관리자 슈퍼패스 토글이 봇이 올린 횟수를 낡은 값으로 덮지 않는다(COUNT 재계산)', async () => {
+  const { app, ids, send, count } = setup();
+  await send(A, '헬스 70분');
+  await send(A, '요가 50분', { at: at('2026-12-17 08:00:00') });
+  assert.equal(count(A), 2);
+  // 관리자 화면이 낡은 count=1 로 토글 호출 → 서버가 기록 수(2)로 다시 센다
+  await updateWorkoutCount(app.db, ids[A], 2026, 12, 3, 1, false, '메모');
+  assert.equal(count(A), 2);
+});
+
 test('함께 운동 취소: 한 명이라도 슈퍼패스 규칙에 걸리면 아무것도 지우지 않는다', async () => {
   const { app, ids, send, count } = setup();
   await send(A, `@${B} 헬스 70분`);
@@ -219,7 +321,7 @@ test('동시성: 서로 다른 회원 10명 동시 등록, 같은 회원 동시 
   await Promise.all([send(A, '헬스 70분', { at: t }), send(A, '요가 50분', { at: t })]);
   assert.equal(count(A), 2);
 
-  const same = await Promise.all([send(B, '헬스 70분', { at: t }), send(B, '헬스 70분', { at: t })]);
+  const same = await Promise.all([send(B, '헬스 70분', { at: t, chatLogId: 'cl-same' }), send(B, '헬스 70분', { at: t, chatLogId: 'cl-same' })]);
   assert.equal(same.filter((r) => r?.startsWith('💨')).length, 1);
   assert.equal(count(B), 1);
 });

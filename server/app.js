@@ -39,6 +39,8 @@ async function handleRpc(app, request, name) {
 /** 인증봇(docs/kakao-bot.md 5-1). 쿠키·같은 출처 대신 Bearer BOT_TOKEN. */
 async function handleBot(app, request) {
   if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
+  // 한도는 본문을 다 읽기 전에 Content-Length 로 먼저 막는다
+  if (Number(request.headers.get('content-length')) > MAX_BOT_BODY) return json(413, { error: 'Payload too large' });
   const buf = await request.arrayBuffer();
   if (buf.byteLength > MAX_BOT_BODY) return json(413, { error: 'Payload too large' });
   let body;
@@ -47,11 +49,14 @@ async function handleBot(app, request) {
   } catch {
     return json(400, { error: 'invalid JSON' });
   }
-  const { room, sender, message, postedAt } = body ?? {};
-  if (![room, sender, message].every((v) => typeof v === 'string' && v) || !Number.isFinite(postedAt)) {
-    return json(400, { error: 'room, sender, message(문자열)와 postedAt(epoch ms)가 필요합니다.' });
+  const { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt } = body ?? {};
+  // roomId·chatLogId 는 큰 정수라 문자열로 받는다(Number 정밀도 손실 방지). threadId 는 0 또는 값(앱 답장 위치용, 서버는 안 씀).
+  const str = (v) => typeof v === 'string' && v;
+  const idish = (v) => (typeof v === 'string' ? v !== '' : Number.isFinite(v));
+  if (!str(roomId) || !str(senderKey) || !str(senderName) || typeof text !== 'string' || !text || !idish(chatLogId) || !Number.isFinite(postedAt)) {
+    return json(400, { error: 'roomId·senderKey·senderName·text(문자열), chatLogId·postedAt 이 필요합니다.' });
   }
-  return json(200, { reply: await botCommand(app.db, app.env.bot, { room, sender, message, postedAt }) });
+  return json(200, { reply: await botCommand(app.db, app.env.bot, { roomId, chatLogId: String(chatLogId), threadId, senderKey, senderName, text, postedAt }) });
 }
 
 async function route(app, request, url) {
