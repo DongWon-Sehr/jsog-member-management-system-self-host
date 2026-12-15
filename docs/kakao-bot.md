@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.5  
-**최근작성일:** 2026.12.15 22:50:28  
+**버전:** Draft 0.6  
+**최근작성일:** 2026.12.15 23:13:14  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -118,11 +118,11 @@
 
 | 층 | 무엇을 막나 | 방법 |
 | --- | --- | --- |
-| 명령 | 봇 재전송(같은 `chatLogId` 두 번) | `bot_commands.source_key = SHA-256(roomId\nchatLogId)` PK 에 **먼저 자리 잡기** (5장). 이미 있으면 저장된 답장을 그대로 돌려주고 실행하지 않는다. 멱등은 메시지 내용이 아니라 `chatLogId` 로만 — 같은 사람이 같은 글을 **다른** 메시지로 또 보내면(다른 `chatLogId`) 각각 등록된다 |
+| 명령 | 봇 재전송(같은 `chatLogId` 두 번) | `bot_commands.source_key = SHA-256(roomId\nchatLogId)` PK 에 **먼저 자리 잡기** (5장). 이미 있으면 저장된 답장을 그대로 돌려주고 실행하지 않는다. 멱등은 메시지 내용이 아니라 `chatLogId` 로만 — 같은 글을 **다른** 메시지로 또 보내면(다른 `chatLogId`) 명령은 다시 실행되지만, 기록은 아래 내용 검사(같은 분·같은 종류)가 막는다 |
 | 기록 | 같은 메시지로 만든 같은 기록 | `workout_logs.source_key` 유니크 인덱스(0003). `importWorkoutLogs` 가 미리 걸러 내고, 동시에 들어오면 인덱스가 batch 전체를 막는다 |
 | 기록 | 함께 운동 이중 등록 | 2-2 의 "다른 사람의 봇 명령으로 만든, 같은 종류·3시간 안" 검사(봇 서비스가 `importWorkoutLogs` 호출 전에 거른다) |
 
-봇 경로는 `importWorkoutLogs` 의 "같은 회원·같은 분·같은 종류" 검사를 끈다(`skipSameWorkout`): 멱등은 `source_key` 로만 보고, 같은 날 같은 운동을 본인이 또 올리는 것(연강 등)은 허용한다. 관리자·CSV 가져오기는 이 검사를 그대로 쓴다. 넣으려던 것이 전부 걸러지면 `ℹ️ 이미 등록된 기록이에요.` + 집계표로 답장한다.
+봇 경로도 `importWorkoutLogs` 의 "같은 회원·같은 분(분 단위)·같은 종류" 검사를 켠다(`skipSameWorkout` 기본값 `false`): 같은 시각·같은 종류는 한 번만 세고, 시각이나 종류가 다르면(연강 등) 하루 여러 번도 각각 인정한다. 관리자·CSV 가져오기도 같은 검사를 쓴다. 본인이 보낸 새 기록이 전부 중복으로 걸러지면 `⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)` 안내를 집계표에 덧붙여 답장한다(완전히 같은 메시지 재전송도 같은 안내). 한계: '지금/방금전' 류는 전송시각(초 단위)을 쓰므로 두 번 보낼 때 분이 넘어가면 각각 등록될 수 있다.
 
 ### 3-4. 취소·수정 권한
 
@@ -275,7 +275,7 @@ CREATE TABLE bot_senders (
 | --- | --- | --- |
 | `parseCertification` · `dateHint` · `multiDayHints` · `memberMatcher` · `WORKOUT_TYPES` · `sha256` · `lastTally` | `src/composables/kakaoChat.js` (L92, L130, L153, L171, L37, L220, L197) | 양식 해석, 닉네임 → 회원, 해시. Vue 의존이 없어 서버에서 import 한다(`server/app.js` 가 이미 `../src/viewPaths.js` 를 가져다 쓴다). `sha256` 은 `crypto.subtle` 이라 Workers 에서도 돈다 |
 | `getWeekByDate` | `server/services/week.js:28` | 메시지 날짜 → 주차(휴식주 포함, 호출하는 쪽이 `is_rest_week` 확인) |
-| `importWorkoutLogs` | `server/services/workoutLog.js:87` | **등록** . `source_key` 형식(64자 hex) 검사, 같은 키 건너뜀(봇은 `skipSameWorkout` 로 "같은 분·같은 종류" 검사 끔), 넣은 회원마다 그 주 횟수를 기록 수로 다시 셈(메모·슈퍼패스 유지), 한 batch. 돌려준 `added` 스냅샷을 `bot_commands.logs` 에 적는다 |
+| `importWorkoutLogs` | `server/services/workoutLog.js:87` | **등록** . `source_key` 형식(64자 hex) 검사, 같은 키 건너뜀 + "같은 회원·같은 분·같은 종류" 건너뜀(`skipSameWorkout` 기본 `false`; 봇·CSV 모두 켬), 넣은 회원마다 그 주 횟수를 기록 수로 다시 셈(메모·슈퍼패스 유지), 한 batch. 돌려준 `added` 스냅샷을 `bot_commands.logs` 에 적는다 |
 | `batchSaveWorkoutLogs` | `server/services/workoutLog.js:29` | **수정·취소** . 주 범위 검사, 슈퍼패스 규칙, 횟수 재계산, 한 batch. 회원 한 명 단위라 여러 회원 취소는 회원마다 부른다(3-4 의 선검사 뒤) |
 | `getRecordsByWeek` | `server/services/workout.js:9` | 집계표 숫자 |
 | `assertSuperPassAvailable` | `server/services/workout.js:13` | 여러 회원 취소 전 선검사 |
@@ -320,7 +320,7 @@ CREATE TABLE bot_senders (
 - **수정의 날짜** : 수정 내용에 날짜·시각 표현이 없으면 원래 운동 일시를 그대로 둔다(종류·시간만 바뀜). 있으면 등록과 같은 규칙으로 바꾼다.
 - **지난주와 주 밖** : 날짜 표현은 주 범위와 상관없이 먼저 읽는다. 이번 주 시작 전 7일 안이면 `지난주는 … 마감` , 그보다 앞이거나 보낸 시각보다 뒤면(오늘의 뒤 `HH:mm` 포함) `이번 주(…) 기록만` 으로 답한다. 여러 날(`목금`)은 **그 주의** 각 요일로 고정하므로, 수요일에 `월수금` 이면 금요일은 이번 주 금요일(미래)이라 마감이 아니라 범위 안내다(예전엔 가장 가까운 지난 날이라 마감으로 잘못 답했다).
 - **사용법 답장** : 명령어(`내역`·`취소`·`수정`·`현황`)가 아니고 운동 글로도 읽히지 않으면(`parseCertification` 이 null, 예: `안녕`) 사용법 한 줄. 종류는 알지만 시간이 없으면(`헬스`) 시간 없음 답장.
-- **멱등은 chatLogId** : `(roomId, chatLogId)` 로만 재전송을 가른다. 같은 글을 다른 메시지로 또 보내면 각각 등록된다(3-3).
+- **멱등은 chatLogId** : `(roomId, chatLogId)` 로만 재전송을 가른다. 같은 글을 다른 메시지로 또 보내면 명령은 다시 실행되지만, 같은 분·같은 종류 기록은 내용 검사가 막는다(3-3).
 - **크래시 복구** : 실행 중 멈춰 `reply` 가 NULL 로 30초 넘게 남은 명령은 재전송이 자리를 다시 잡아 실행한다(5-2).
 - **구조화 폼 1회** : 구조화 인증 폼은 종류가 여러 개여도 보낸 사람에게 1회(2-0). 한 줄 명령의 `,` = 각각 규칙은 그대로.
 - **식별·매핑** : `senderKey` 우선, 없으면 정확한 닉네임(찾으면 `bot_senders` 저장). 함께한 회원은 정확한 닉네임만(3-2).

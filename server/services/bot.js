@@ -30,6 +30,7 @@ const R = {
   range: (w) => `⚠️ 이번 주(${md(w.start_date)}~${md(w.end_date)}) 기록만 등록·수정할 수 있어요.`,
   closed: '⚠️ 지난주는 일요일 23:59:59 에 마감됐어요',
   exists: 'ℹ️ 이미 등록된 기록이에요.',
+  dup: '⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)',
   buddy: (names) => `ℹ️ ${names}님이 이미 함께 등록했어요`,
   noLog: (n, bot) => `⚠️ ${n ? `${n}번 ` : '이번 주 '}기록이 없어요. @${bot} 내역 으로 확인해 주세요.`,
   editOne: (bot) => `⚠️ 수정은 한 건씩 해 주세요. 예) @${bot} 수정 헬스 60분`,
@@ -230,11 +231,13 @@ async function register(W, body, buddyNames, form) {
     if (hit) skippedBy.add(hit.by_id);
     return !hit;
   });
-  const { added } = fresh.length ? await importWorkoutLogs(db, week.year, week.month, week.week_number, fresh, { skipSameWorkout: true }) : { added: [] };
+  const { added } = fresh.length ? await importWorkoutLogs(db, week.year, week.month, week.week_number, fresh) : { added: [] }; // 내용 중복 검사 on: 같은 회원·같은 분·같은 종류는 한 번만
   ctx.logs = added.map((l) => ({ id: l.id, member_id: l.member_id, workout_type: l.workout_type, duration_minutes: l.duration_minutes, workout_date: l.workout_date }));
 
   const buddyNote = skippedBy.size ? [R.buddy([...skippedBy].map((id) => W.members.find((m) => m.id === id)?.name ?? '').join('·'))] : [];
-  if (!added.length) return tally(W, new Map(), [...notes, ...(buddyNote.length ? buddyNote : [R.exists])]);
+  // 본인이 보낸 기록이 buddy-skip 이 아닌데도 하나도 안 들어갔으면(= 같은 분·종류 중복 또는 같은 메시지 재전송) 안내
+  const dupNote = fresh.some((it) => it.memberId === me.id) && !added.some((l) => l.member_id === me.id) ? [R.dup] : [];
+  if (!added.length) return tally(W, new Map(), [...notes, ...(dupNote.length ? dupNote : buddyNote.length ? buddyNote : [R.exists])]);
   const marks = new Map();
   for (const m of targets) {
     const mine = added.filter((l) => l.member_id === m.id);
@@ -242,7 +245,7 @@ async function register(W, body, buddyNames, form) {
     const short = [...new Set(mine.filter((l) => MIN_OK[l.workout_type] && l.duration_minutes < MIN_OK[l.workout_type][0]).map((l) => `(${l.workout_type} ${MIN_OK[l.workout_type][1]} 미만)`))];
     marks.set(m.id, [' ✅', ...short].join(' '));
   }
-  const allNotes = [...notes, ...buddyNote];
+  const allNotes = [...notes, ...dupNote, ...buddyNote];
   const mineCount = added.filter((l) => l.member_id === me.id).length;
   if (mineCount > 1) allNotes.unshift(`✅ ${mineCount}회 등록`);
   return tally(W, marks, allNotes);
