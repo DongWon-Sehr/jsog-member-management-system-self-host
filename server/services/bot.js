@@ -17,6 +17,9 @@ const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판�
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
 
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const wdOf = (d) => WD[new Date(String(d).slice(0, 10) + 'T00:00:00Z').getUTCDay()]; // TZ 드리프트 방지 위해 UTC 고정 파싱
+const hm = (min) => (min == null || min === '' ? '' : `${Math.floor(min / 60)}시간 ${min % 60}분`); // 0 이어도 0시간 0분, 레거시 널은 생략
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 const weekHeader = (week) => `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
 
@@ -191,7 +194,12 @@ async function run(db, ctx) {
       return register(W, form);
     case 'list': {
       const logs = await weekLogs(W, me.id);
-      const body = logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join('\n') : '이번 주 기록이 없어요.';
+      const body = logs.length ? logs.map((l, i) => {
+        const d = String(l.workout_date);
+        const hhmm = d.slice(11, 16); // 날짜만인 레거시 기록은 '' → 운동시각 생략
+        const dur = hm(l.duration_minutes);
+        return `${i + 1}) ${md(d)}(${wdOf(d)}) ${hhmm ? hhmm + ' ' : ''}${l.workout_type}${dur ? ' ' + dur : ''}`;
+      }).join('\n') : '이번 주 기록이 없어요.';
       return `${weekHeader(week)}\n\n${body}`; // @발신자 프리픽스가 이미 붙으므로 "님의 기록" 줄은 뺀다(중복)
     }
     case 'cancel':
@@ -448,8 +456,6 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
   return [
     weekHeader(week),
     ...notes,
-    `- 인증: @${bot} /운동인증 (폼으로, 사용법 /도움)`,
-    `- 내 기록: @${bot} /내기록 · 취소: @${bot} /인증취소 · 슈퍼패스: @${bot} /슈퍼패스`,
     '',
     ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}`),
   ].join('\n');
