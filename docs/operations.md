@@ -1,10 +1,10 @@
 # 주삼오공 Admin Self-Host — 운영 가이드
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
-**문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구 절차  
-**버전:** Draft 0.3  
-**최근작성일:** 2026.12.12 15:24:49  
-**관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md)
+**문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구·인증봇 운영 절차  
+**버전:** Draft 0.4  
+**최근작성일:** 2026.12.15 16:13:27  
+**관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md) · [kakao-bot.md](./kakao-bot.md)
 
 ## 1. 카카오 로그인 설정 (developers.kakao.com)
 
@@ -63,8 +63,11 @@ GitHub environment `prod` 에 둘 값:
 | 시크릿 | `APP_SECRET` | `openssl rand -base64 48` |
 | 시크릿 | `KAKAO_REST_API_KEY` | 1장 |
 | 시크릿 | `KAKAO_CLIENT_SECRET` | 1장(켰을 때만) |
+| 시크릿 | `BOT_TOKEN` | 인증봇 토큰 `openssl rand -base64 32`(6장). 비우면 인증봇 꺼짐 |
 | 변수 | `CF_PAGES_PROJECT` | Pages 프로젝트 이름(예: `jsog`) |
 | 변수 | `APP_ORIGIN` | `https://<운영 도메인>` |
+| 변수 | `BOT_ROOM` | 인증봇 대상 단톡방 이름(6장) |
+| 변수 | `BOT_NAME` | 봇 계정의 방 닉네임, `@` 뺀 것(예: `인증봇`) |
 
 ### 아이콘·링크 미리보기
 
@@ -78,3 +81,32 @@ GitHub environment `prod` 에 둘 값:
 
 - D1 Time Travel 이 30일치를 보관한다: `npx wrangler d1 time-travel info jsog` → `npx wrangler d1 time-travel restore jsog --timestamp=<시각>`.
 - 파일 백업: `npx wrangler d1 export jsog --remote --output backup.sql`.
+
+## 6. 인증봇
+
+단톡방에서 `@인증봇 헬스 70분` 처럼 멘션하면 봇 폰이 `POST /api/bot/command` 로 넘기고, 서버가 운동 기록을 등록·수정·취소한 뒤 집계표를 답장으로 돌려준다(2.4.0, 개발 중). 명령·규칙·API 는 [kakao-bot.md](./kakao-bot.md).
+
+### 켜기
+
+1. `BOT_TOKEN` 을 만든다: `openssl rand -base64 32`. GitHub environment `prod` 에 시크릿 `BOT_TOKEN`, 변수 `BOT_ROOM`·`BOT_NAME` 을 넣는다(4장 표). 로컬은 `.env`.
+2. `main` 배포(마이그레이션 `0004_bot_commands` 와 시크릿 동기화가 같이 돈다).
+3. 폰 없이 확인한다. 이번 주 주차가 등록돼 있어야 한다.
+
+   ```bash
+   curl -sS -X POST "$APP_ORIGIN/api/bot/command" \
+     -H "Authorization: Bearer $BOT_TOKEN" -H 'Content-Type: application/json' \
+     -d "{\"room\":\"$BOT_ROOM\",\"sender\":\"<회원 이름>\",\"message\":\"@$BOT_NAME 현황\",\"postedAt\":$(date +%s)000}"
+   ```
+
+   `{"reply":"💨 …"}` 가 오면 된다. `404` 면 `BOT_TOKEN` 이 비어 있고, `401` 이면 토큰이 다르다. `현황` 은 아무것도 바꾸지 않는다.
+4. 봇 앱에 같은 주소·토큰을 넣는다.
+
+### 토큰 바꾸기
+
+토큰이 새었거나 봇 폰을 바꿀 때: 새 토큰으로 GitHub 시크릿 `BOT_TOKEN` 을 바꾸고 재배포(또는 Deploy 워크플로 재실행) → 봇 앱의 토큰도 바꾼다. 바꾸는 사이에 온 명령은 401 이라 봇 앱이 연결 실패로 답장하고, 회원이 다시 보내면 된다.
+
+### 끄기·장애 때 되돌리기
+
+- 끄기: `BOT_TOKEN` 을 비우고 재배포한다. 경로가 404 가 되고 나머지 기능은 그대로다.
+- 봇 계정 정지·폰 고장·서버 장애 때는 예전 방식으로 돌아간다: 회원은 집계표 복붙, 관리자는 주 마감 때 **카톡 대화로 운동 기록 가져오기** (2장)로 등록한다. 봇이 이미 넣은 기록은 같은 메시지면 `source_key` 로, 아니면 "같은 회원·같은 분·같은 종류" 검사와 "같은 날 같은 운동" 경고로 걸러진다.
+- 봇 명령 기록은 시스템 로그의 `botCommand` 로 남는다(보낸 사람·명령·본문·결과).

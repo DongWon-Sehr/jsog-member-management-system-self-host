@@ -89,22 +89,28 @@ function classifyFromText(text) {
  * 시간(분)을 적었으면 긴 글·잡담 같은 글도 후보로 올리고 doubt 에 이유를 남긴다(검수 때 지운다).
  * 시간이 없으면 짧고 잡담이 아닌 글만 본다(운동 낱말만으로는 대화와 구분이 안 된다).
  */
-export function parseCertification(rawMessage) {
-  if (rawMessage.includes('\n')) return null;
+function normalizeCert(rawMessage) {
   let text = rawMessage.trim().replace(TRAILING_JUNK_RE, '');
   // 글 끝의 "헬스2시", "두시반", 오타 "헬스2시란" 은 시간. 시각은 "2시에", "7시쯤", "7시 헬스" 처럼 쓴다
   text = text.replace(/(\d+(?:\.\d+)?|한|두|세|네|다섯)\s*시(\s*반|[가-힣](?<![에쯤경]))?$/, (_, n, tail) => `${n}시간${tail?.includes('반') ? ' 반' : ''}`);
   for (const [word, digit] of Object.entries(KOREAN_HOURS)) text = text.replace(new RegExp(`${word}\\s*시간`, 'g'), `${digit}시간`);
   text = text.replace(/[뷴븐]/g, '분');
   // 날짜 표현은 분류를 헷갈리게 하므로 떼고 본다(목요일 → '목', 12/10 → 숫자)
-  text = text.replace(DATE_PHRASE_RE, ' ');
+  return text.replace(DATE_PHRASE_RE, ' ');
+}
+
+const minutesOf = (d) => Math.round((d[1] ? Number(d[1]) : 0) * 60 + Number(d[2] || d[3] || 0) + (d[4] ? 30 : 0));
+
+export function parseCertification(rawMessage) {
+  if (rawMessage.includes('\n')) return null;
+  const text = normalizeCert(rawMessage);
   const chatter = CHATTER_RE.test(text) || rawMessage.length > 60;
   const duration = DURATION_RE.exec(text);
   if (!duration) {
     const type = chatter ? null : classifyFromText(text);
     return type ? { type, minutes: null, doubt: '' } : null;
   }
-  const total = Math.round((duration[1] ? Number(duration[1]) : 0) * 60 + Number(duration[2] || duration[3] || 0) + (duration[4] ? 30 : 0));
+  const total = minutesOf(duration);
   const rest = text.slice(0, duration.index) + ' ' + text.slice(duration.index + duration[0].length);
   const type = classifyFromText(rest);
   const minutes = total >= 5 && total <= 300 ? total : null;
@@ -137,7 +143,8 @@ export function dateHint(text, postedDate, week) {
     const back = (weekdayOf(postedDate) - WEEKDAYS.indexOf(m[1]) + 7) % 7;
     return pick(addDays(postedDate, -back), `${m[1]}요일`);
   }
-  if ((m = /(\d{1,2})\s*(?:[/.]|월)\s*(\d{1,2})\s*일?/.exec(text))) {
+  // "1.5시간", "5.5km" 는 날짜가 아니다
+  if ((m = /(\d{1,2})\s*(?:[/.]|월)\s*(\d{1,2})(?![\d.]*\s*(?:시|h|H|분|k|K|키로|킬로))\s*일?/.exec(text))) {
     const mm = Number(m[1]);
     const dd = Number(m[2]);
     if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
@@ -209,12 +216,61 @@ export function lastTally(rows, matchMember) {
   return null;
 }
 
+// ---- 인증봇 한 줄 명령(server/services/bot.js, docs/kakao-bot.md 2장) ----
+
+/** '@닉네임' 을 모두 떼어 낸다(닉네임은 공백 전까지). → { names, rest } */
+export function stripMentions(text) {
+  const names = [];
+  const rest = String(text).replace(/@(\S+)/g, (_, n) => { names.push(n); return ' '; }).replace(/\s+/g, ' ').trim();
+  return { names, rest };
+}
+
+/** 'HH:mm' 시각 → { time, rest }. "7시" 는 운동 시간("헬스2시" = 2시간)으로 읽으므로 시각으로 보지 않는다. */
+export function clockTime(text) {
+  const m = /(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?!\d)/.exec(text);
+  if (!m) return { time: '', rest: text };
+  return { time: `${m[1].padStart(2, '0')}:${m[2]}`, rest: `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim() };
+}
+
+const DURATION_ALL_RE = new RegExp(DURATION_RE.source, 'g');
+// ',' 와 '/' 로 나눈다. 숫자 사이 '/' 는 날짜(12/14)라 나누지 않는다
+const PART_SPLIT_RE = /\s*(?:,|(?<!\d)\/|\/(?!\d))\s*/;
+
+function workoutPiece(raw) {
+  const text = normalizeCert(raw);
+  const durations = [...text.matchAll(DURATION_ALL_RE)];
+  return { durations: durations.length, minutes: durations.reduce((sum, d) => sum + minutesOf(d), 0), type: classifyFromText(text.replace(DURATION_ALL_RE, ' ')) };
+}
+
+/**
+ * 여러 운동 규칙: '+' 로 이은 것은 1회(시간 합산, 종류는 처음 쓴 운동). ',' '/' 로 나누고 부분마다 시간이 있으면 부분마다 1회,
+ * 시간이 한 곳에만 있으면 '+' 와 같다. 띄어쓰기로만 이은 여러 시간, "2번" 같은 횟수 표현은 거부.
+ * → { items: [{ type, minutes }] } | { error: 'count'|'multi'|'minutes'|'type', text? }
+ */
+export function parseWorkouts(text) {
+  if (/\d+\s*번/.test(text)) return { error: 'count' };
+  const parts = text.split(PART_SPLIT_RE).filter((p) => p.trim());
+  const timed = parts.filter((p) => workoutPiece(p).durations > 0).length;
+  if (timed >= 2 && timed < parts.length) return { error: 'multi' };
+  const items = [];
+  for (const unit of timed >= 2 ? parts : [parts.join('+')]) {
+    const pieces = unit.split('+').map(workoutPiece);
+    if (pieces.some((p) => p.durations > 1)) return { error: 'multi' };
+    const minutes = pieces.reduce((sum, p) => sum + p.minutes, 0);
+    if (minutes < 5 || minutes > 300) return { error: 'minutes' };
+    const type = pieces.find((p) => p.type)?.type;
+    if (!type) return { error: 'type', text: unit.trim() };
+    items.push({ type, minutes });
+  }
+  return { items };
+}
+
 // ---- 본체 ----
 
 const HINT_BEFORE_MS = 30 * 60 * 1000;
 const HINT_AFTER_MS = 10 * 60 * 1000;
 const PHOTO_WINDOW_MS = 15 * 60 * 1000;
-const isPhoto = (msg) => /^(Photo|사진|Photos|사진 \d+장)$/i.test(msg.trim());
+const isPhoto = (msg) => /^(Photo|사진|Photos|\d+ photos|사진 \d+장)$/i.test(msg.trim());
 const msOf = (date) => Date.parse(date.replace(' ', 'T') + 'Z');
 
 export async function sha256(text) {

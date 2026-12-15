@@ -11,7 +11,7 @@ const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
 const STATE_MAX_AGE = 10 * 60;
 
 const sign = (purpose, payload, secret) => createHmac('sha256', secret).update(`${purpose}:${payload}`).digest('base64url');
-const safeEqual = (a, b) => {
+export const safeEqual = (a, b) => {
   const x = Buffer.from(String(a));
   const y = Buffer.from(String(b));
   return x.length === y.length && timingSafeEqual(x, y);
