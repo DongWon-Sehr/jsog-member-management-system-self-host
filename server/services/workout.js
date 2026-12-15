@@ -1,5 +1,6 @@
 // GAS WorkoutService(주간 인증 횟수) 의 D1 판. 행 키 = (member_id, year, month, week_number).
 import { getMemberById } from './member.js';
+import { getWeek } from './week.js';
 import { generateUUID, nowKst, num, rows, text, toBoolean } from '../util.js';
 
 const toRecord = (r) => ({ ...r, super_pass: r.super_pass === 1 });
@@ -40,8 +41,14 @@ export function upsertRecordStatement(db, { memberId, year, month, weekNumber, c
 }
 
 export async function updateWorkoutCount(db, memberId, year, month, weekNumber, count, superPass = false, note = '') {
-  if (toBoolean(superPass)) await assertSuperPassAvailable(db, memberId, year, month, weekNumber, count);
-  await upsertRecordStatement(db, { memberId, year, month, weekNumber, count, superPass, note }).run();
+  // 그 주에 기록(logs)이 있으면 횟수를 기록 수로 다시 센다: 관리자 슈퍼패스 토글이 봇이 올린 횟수를 낡은 값으로 덮지 않게.
+  // 기록이 없으면(레거시·수기 횟수만 있는 주) 넘겨받은 count 를 그대로 쓴다.
+  // shortcut: 기록 0 인데 봇이 방금 모두 취소한 경우엔 낡은 count 를 쓸 수 있다, 봇 취소/관리자 토글이 겹칠 때만이라 받아들임.
+  const week = await getWeek(db, year, month, weekNumber);
+  const logCount = week ? num((await db.prepare('SELECT COUNT(*) AS n FROM workout_logs WHERE member_id = ? AND substr(workout_date, 1, 10) BETWEEN ? AND ?').bind(text(memberId), week.start_date, week.end_date).first())?.n) : 0;
+  const effectiveCount = logCount > 0 ? logCount : num(count);
+  if (toBoolean(superPass)) await assertSuperPassAvailable(db, memberId, year, month, weekNumber, effectiveCount);
+  await upsertRecordStatement(db, { memberId, year, month, weekNumber, count: effectiveCount, superPass, note }).run();
 }
 
 export async function batchUpdateWorkoutCounts(db, recordsArray) {

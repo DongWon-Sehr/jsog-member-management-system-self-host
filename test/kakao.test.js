@@ -99,11 +99,25 @@ test('이미 있는 기록: 같은 메시지는 등록됨, 같은 일시·운동
   assert.equal(by('hw', '요가').included, true);
 });
 
-test('여러 날 한 번에: "수목" 은 수·목 이틀, 주 밖이 섞이면 무시', async () => {
+test('가져오기: 인증봇이 쓴 답장(집계표·안내·내역)은 후보로 올리지 않는다', async () => {
+  const chat = csv([
+    ['2026-12-01 10:00:00', '😾민수', '헬스 60분'],
+    ['2026-12-01 10:01:00', '인증봇', '💨 2026년 12-1 주차 (11/30-12/06)\n- 인증: @인증봇 헬스 70분\n\n😾민수 : 1 ✅'],
+    ['2026-12-01 10:02:00', '인증봇', '사용법: @인증봇 헬스 70분 · @인증봇 취소'],
+    ['2026-12-01 10:03:00', '인증봇', '1) 12/1 헬스 60분'],
+    ['2026-12-01 10:04:00', '인증봇', 'ℹ️ 이미 등록된 기록이에요.'],
+  ]);
+  const { rows } = await parseChat(chat, week, members);
+  // 봇 답장은 어느 것도 운동 후보가 아니다. 회원의 '헬스 60분' 한 건만.
+  assert.deepEqual(rows.map((r) => [r.chatUser, r.type]), [['😾민수', '헬스']]);
+});
+
+test('여러 날 한 번에: "수목" 은 그 주 수·목 이틀(전송 요일과 무관하게 주에 고정)', async () => {
   const wk = { start_date: '2026-11-30', end_date: '2026-12-06' };
   assert.deepEqual(multiDayHints('수목 50분 헬스', '2026-12-04', wk).map((d) => d.date), ['2026-12-02', '2026-12-03']);
-  assert.deepEqual(multiDayHints('수요일 헬스', '2026-12-04', wk), []);
-  assert.deepEqual(multiDayHints('헬스 수목', '2026-11-30', wk), []); // 지난주 수·목
+  assert.deepEqual(multiDayHints('수요일 헬스', '2026-12-04', wk), []); // 한 요일은 여러 날이 아니다
+  // 월요일(주 시작)에 "수목" 을 써도 그 주 수·목으로 본다(지난주로 보던 예전 동작과 달라졌다 — 월수금 중간 전송 버그 수정)
+  assert.deepEqual(multiDayHints('헬스 수목', '2026-11-30', wk).map((d) => d.date), ['2026-12-02', '2026-12-03']);
   const csv = 'Date,User,Message\n"2026-12-04 18:35:00","🐶지은","수목 50분 헬스"\n';
   const { rows } = await parseChat(csv, wk, [{ id: 'hw', name: '🐶지은' }]);
   assert.deepEqual(rows.map((r) => [r.date, r.time, r.minutes, r.included]), [['2026-12-02', '', 50, true], ['2026-12-03', '', 50, true]]);
