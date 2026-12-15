@@ -24,17 +24,17 @@ const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
   rest: '💤 이번 주는 휴식주예요.',
-  minutes: (bot) => `⚠️ 운동 시간을 찾지 못했어요. 예) @${bot} 헬스 70분`,
+  minutes: (bot) => `⚠️ 운동 시간을 찾지 못했어요. 예) @${bot} /운동인증 헬스 70분`,
   type: (t) => `⚠️ 운동 종류를 모르겠어요: "${t}". 예) 헬스·러닝·요가·필라테스…`,
   multi: '⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요',
-  count: (bot) => `⚠️ 한 번에 하나씩 보내 주세요. 예) @${bot} 요가 60분`,
+  count: (bot) => `⚠️ 한 번에 하나씩 보내 주세요. 예) @${bot} /운동인증 요가 60분`,
   range: (w) => `⚠️ 이번 주(${md(w.start_date)}~${md(w.end_date)}) 기록만 등록·수정할 수 있어요.`,
   closed: '⚠️ 지난주는 일요일 23:59:59 에 마감됐어요',
   exists: 'ℹ️ 이미 등록된 기록이에요.',
   dup: '⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)',
   buddy: (names) => `ℹ️ ${names}님이 이미 함께 등록했어요`,
-  noLog: (n, bot) => `⚠️ ${n ? `${n}번 ` : '이번 주 '}기록이 없어요. @${bot} 내역 으로 확인해 주세요.`,
-  editOne: (bot) => `⚠️ 수정은 한 건씩 해 주세요. 예) @${bot} 수정 헬스 60분`,
+  noLog: (n, bot) => `⚠️ ${n ? `${n}번 ` : '이번 주 '}기록이 없어요. @${bot} /내기록 으로 확인해 주세요.`,
+  editOne: (bot) => `⚠️ 수정은 한 건씩 해 주세요. 예) @${bot} /인증수정 헬스 60분`,
   cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
   superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
@@ -65,6 +65,7 @@ const parseError = (parsed, bot) => ({ count: R.count(bot), multi: R.multi, minu
  * 순서: 방·멘션 → 속도 제한 → bot_commands 자리 잡기(재전송이면 저장된 답장) → 실행 → 답장 저장.
  */
 export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }, now = Date.now()) {
+  if (senderName && bot?.name && senderName.trim() === bot.name) return null; // 봇 자기 자신의 메시지는 통째로 무시(재처리·루프 방지)
   if (roomId !== bot.room) return null;
   // 접두어 떼기([Reply in thread]·[Mention], 순서 무관) + 멘션 판별([Mention] 접두어 또는 @봇이름)
   let msg = String(text);
@@ -393,7 +394,7 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
   return [
     weekHeader(week),
     ...notes,
-    `- 인증: @${bot} 헬스 70분  또는  @${bot} /운동인증`,
+    `- 인증: @${bot} /운동인증 헬스 70분`,
     `- 내 기록: @${bot} /내기록 · 취소: @${bot} /인증취소 · 슈퍼패스: @${bot} /슈퍼패스`,
     '',
     ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}`),

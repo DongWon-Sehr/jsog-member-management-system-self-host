@@ -81,6 +81,12 @@ test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 
   assert.match((await res.json()).reply, /^(💨|💤)/);
 });
 
+test('봇 자신이 보낸 메시지는 멘션·슬래시 명령이어도 통째로 무시(return null)', async () => {
+  const { send } = setup();
+  assert.equal(await send(BOT.name, '/운동인증 헬스 70분', { at: at('2026-12-16 09:00:00') }), null); // 멘션+슬래시 포함이어도 무시
+  assert.equal(await send(BOT.name, '', { raw: `[Mention] @${BOT.name} /현황` }), null);
+});
+
 test('슬래시 필수: 슬래시 없는 태그/폼/인라인·모르는 명령은 전부 unknown(안내), 등록 안 됨', async () => {
   const { send, count } = setup();
   const hasList = (r) => /^@[^\n]+\n❓ 알 수 없는 명령이에요\.\n/.test(r) && r.includes('/운동인증') && r.includes('/내기록') && r.includes('/인증취소') && r.includes('/슈퍼패스');
@@ -114,7 +120,7 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), lastTally 로 다�
   const reply = await reg(A, '헬스 70분', { at: at('2026-12-16 07:10:05') });
   assert.equal(count(A), 1);
   assert.deepEqual(app.raw.prepare('SELECT workout_date, workout_type, duration_minutes FROM workout_logs WHERE member_id = ?').all(ids[A]).map((l) => [l.workout_date, l.workout_type, l.duration_minutes]), [['2026-12-16 07:10:05', '헬스', 70]]);
-  assert.match(reply, /^💨 2026년 12-3 주차 \(12\/14-12\/20\)\n- 인증: @인증봇 헬스 70분/);
+  assert.match(reply, /^💨 2026년 12-3 주차 \(12\/14-12\/20\)\n- 인증: @인증봇 \/운동인증 헬스 70분/);
   assert.equal(line(reply, A), `${A} : 1 ✅`);
   assert.equal(line(reply, B), `${B} :`);
   const members = [A, B, C].map((name) => ({ id: ids[name], name }));
@@ -144,7 +150,7 @@ test('파싱: + 는 1회, , 는 각각, 구분 없는 여러 운동·횟수·모
   assert.equal(count(B), 2);
 
   assert.equal(await reg(C, '클밍 2시간 춤 3시간'), `@${C}\n⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요`);
-  assert.equal(await reg(C, '요가 2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 예) @인증봇 요가 60분`);
+  assert.equal(await reg(C, '요가 2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 예) @인증봇 /운동인증 요가 60분`);
   assert.match(await reg(C, '뜨개질 60분'), /^@[^\n]+\n⚠️ 운동 종류를 모르겠어요: "뜨개질 60분"/);
   assert.match(await reg(C, '헬스'), /^@[^\n]+\n⚠️ 운동 시간을 찾지 못했어요/);
   assert.equal(logs(C).length, 0);
@@ -374,14 +380,14 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
   await reg(B, '헬스 70분');
   await reg(A, '헬스 70분');
   assert.equal(await send(A, '/내역'), `💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/14 수영 40분\n2) 12/16 헬스 70분`);
-  assert.equal(await send(A, '/인증수정 3 요가 60분'), `@${A}\n⚠️ 3번 기록이 없어요. @인증봇 내역 으로 확인해 주세요.`);
+  assert.equal(await send(A, '/인증수정 3 요가 60분'), `@${A}\n⚠️ 3번 기록이 없어요. @인증봇 /내기록 으로 확인해 주세요.`);
 
   await send(A, '/인증수정 1 어제 요가 60분');
   assert.deepEqual(logs(A).map((l) => [l.id, l.workout_date, l.workout_type]).filter(([id]) => id === 'admin-1'), [['admin-1', '2026-12-15', '요가']]);
   assert.deepEqual(logs(B).map((l) => l.workout_type), ['헬스']);
   await send(A, '/인증수정 필라테스 50분'); // 번호 없으면 가장 최근에 등록한 것, 날짜는 그대로
   assert.deepEqual(logs(A).find((l) => l.id !== 'admin-1').workout_type, '필라테스');
-  assert.equal(await send(A, `/인증수정 @${B} 헬스 60분`), `@${A}\n⚠️ 수정은 한 건씩 해 주세요. 예) @인증봇 수정 헬스 60분`);
+  assert.equal(await send(A, `/인증수정 @${B} 헬스 60분`), `@${A}\n⚠️ 수정은 한 건씩 해 주세요. 예) @인증봇 /인증수정 헬스 60분`);
 
   await send(A, '/인증취소 1'); // 관리자 기록(어제로 옮긴 요가)
   assert.equal(logs(A).length, 1);
