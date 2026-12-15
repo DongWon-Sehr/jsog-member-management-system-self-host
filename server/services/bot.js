@@ -11,13 +11,14 @@ import { nowKst, num, rows, toDateString } from '../util.js';
 const RATE_LIMIT = 5; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
-const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass' };
+const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
 
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
+const weekHeader = (week) => `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
 
 const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
@@ -40,13 +41,14 @@ const R = {
   superPassDone: '🎫 슈퍼패스 사용 완료',
   help: (bot) =>
     [
-      '📋 인증봇 사용법',
-      `• 운동 인증: @${bot} /운동인증  (또는 "@${bot} 헬스 70분")`,
+      '📋 인증봇 사용법 (명령은 / 로 시작해요)',
+      `• 운동 인증: @${bot} /운동인증  (인라인: @${bot} /운동인증 헬스 70분)`,
       `• 내 기록: @${bot} /내기록`,
       `• 인증 취소: @${bot} /인증취소  (내 최근 인증 1건)`,
       `• 슈퍼패스: @${bot} /슈퍼패스`,
-      `• 구조화 폼: 운동일시 / 운동종류 / 운동시간 라벨로도 인증돼요`,
+      `• 구조화 폼: /운동인증 다음 줄에 운동일시 / 운동종류 / 운동시간 라벨로도 인증돼요`,
     ].join('\n'),
+  unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
   whenFailed: '⏱️ 일시 해석 실패 → 전송시각 사용',
 };
 
@@ -142,19 +144,21 @@ async function run(db, ctx) {
   const { names, rest } = stripMentions(message);
   const buddyNames = names.filter((n) => n !== bot.name);
   const form = parseCertForm(message); // 구조화 인증 폼(운동종류·운동시간 라벨)
-  const [word, ...words] = rest.split(' ');
-  const cmd = word.replace(/^\//, ''); // 슬래시 커맨드: 선행 '/' 1개 제거(/인증취소 → 인증취소)
+  const [word, ...words] = rest.trim().split(/\s+/); // 공백·개행 모두로 토큰 분리(폼 첫 줄 "/운동인증\n- ..." 도 word 는 /운동인증)
+  const isSlash = word.startsWith('/');
+  const key = isSlash ? word.slice(1) : null; // 슬래시 명령만 유효(선행 '/' 1개 제거)
   const nm = /^(\d+)번?$/.exec(words[0] ?? ''); // '취소 2' · '취소 2번' 둘 다
   const n = nm ? Number(nm[1]) : null;
-  ctx.command = COMMANDS[cmd] ?? (form || (rest && !message.includes('\n')) ? 'register' : 'help');
+  ctx.command = key && COMMANDS[key] ? COMMANDS[key] : 'unknown'; // 슬래시 없는 태그·모르는 명령은 모두 unknown
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
     case 'register':
-      // 명령어 토큰으로 register 를 부른 경우(운동인증·/운동인증)만 그 첫 토큰을 떼고 인라인 운동을 넘긴다
-      return register(W, COMMANDS[cmd] === 'register' ? words.join(' ') : rest, buddyNames, form);
+      // word 는 항상 /운동인증 토큰이므로 words.join 이 인라인 운동(폼이면 register 가 form 으로 파싱 — body 무시)
+      return register(W, words.join(' '), buddyNames, form);
     case 'list': {
       const logs = await weekLogs(W, me.id);
-      return logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join(' ') : '이번 주 기록이 없어요.';
+      const body = logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join('\n') : '이번 주 기록이 없어요.';
+      return `${weekHeader(week)}\n${me.name} 님의 기록\n\n${body}`;
     }
     case 'cancel':
       // 타인 멘션 거부: 보낸 사람이 아닌 회원을 멘션하면 취소 불가(자기 멘션·멘션 없음은 정상)
@@ -166,8 +170,10 @@ async function run(db, ctx) {
       return superpass(W);
     case 'status':
       return tally(W);
-    default:
+    case 'help':
       return R.help(bot.name);
+    default: // 'unknown': 슬래시 없는 태그·모르는 명령
+      return R.unknown(bot.name);
   }
 }
 
@@ -383,7 +389,7 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
     return !d || d <= week.end_date;
   };
   return [
-    `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`,
+    weekHeader(week),
     ...notes,
     `- 인증: @${bot} 헬스 70분  또는  @${bot} /운동인증`,
     `- 내 기록: @${bot} /내기록 · 취소: @${bot} /인증취소 · 슈퍼패스: @${bot} /슈퍼패스`,
