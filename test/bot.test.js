@@ -596,11 +596,11 @@ test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같
   assert.equal(sp(B), 0); // 거부되어 week3 super_pass 는 그대로 0
 });
 
-test('속도 제한: 같은 사람 1분에 6번째는 reply null', async () => {
+test('속도 제한: 같은 사람 1분에 11번째는 안내 답장', async () => {
   const { send } = setup();
   const t = at('2026-12-16 13:00:00');
   const replies = [];
-  for (let i = 0; i < 6; i++) replies.push(await send(A, '/현황', { at: t + i * 1000 }));
-  assert.ok(replies.slice(0, 5).every((r) => r?.includes('💨')));
-  assert.equal(replies[5], null);
+  for (let i = 0; i < 11; i++) replies.push(await send(A, '/현황', { at: t + i * 1000 }));
+  assert.ok(replies.slice(0, 10).every((r) => r?.includes('💨')));
+  assert.match(replies[10], /@.*\n⏳ 잠깐 사이 요청이 많아요/s);
 });

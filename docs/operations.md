@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구·인증봇 운영 절차  
-**버전:** Draft 0.6  
-**최근작성일:** 2026.12.15 22:14:04  
+**버전:** Draft 0.7  
+**최근작성일:** 2026.12.16 02:19:18  
 **관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md) · [kakao-bot.md](./kakao-bot.md)
 
 ## 1. 카카오 로그인 설정 (developers.kakao.com)
@@ -53,6 +53,8 @@ npm run dev            # http://localhost:3400
 ## 4. 배포 (GitHub Actions → Cloudflare Pages)
 
 `main` 에 머지하면 Deploy 워크플로가 CI → D1 마이그레이션 → 시크릿 동기화 → Pages 배포 → `/healthz` 를 돈다.
+
+배포 스텝은 **새 deployment URL 의 `/healthz` 본문이 `ok` 인지** 로 Functions 탑재를 검증한다. `wrangler pages deploy` 가 가끔 Functions 없이 뜨면(모든 POST 405, `/healthz` 가 `index.html`) **자동으로 재배포**(최대 3회)하고, 3회 모두 실패하면 워크플로를 실패시킨다. 새 배포가 정상인데 `APP_ORIGIN/healthz` 가 아직 `ok` 가 아니면 production alias 전파 지연일 수 있어 경고만 남긴다.
 
 GitHub environment `prod` 에 둘 값:
 
