@@ -435,6 +435,14 @@ test('슬래시 커맨드: /내기록·/운동인증(폼)·/현황', async () =>
 
   const st = await send(C, '/현황');
   assert.equal(line(st, A), `${A} : 1`);
+
+  // register 명령어 토큰 + 인라인 운동(폼 아님): 토큰을 떼고 등록(B 는 앞서 폼으로 요가 1건 → 2건)
+  const inline1 = await send(B, '/운동인증 헬스 70분', { at: at('2026-12-16 10:00:00') });
+  assert.equal(count(B), 2);
+  assert.match(line(inline1, B), /✅/);
+  const inline2 = await send(C, '운동인증 요가 50분', { at: at('2026-12-16 11:00:00') });
+  assert.equal(count(C), 1);
+  assert.match(line(inline2, C), /✅/);
 });
 
 test('취소는 자기 것만: 본인 최근 1건 삭제, 타인 멘션은 거부', async () => {

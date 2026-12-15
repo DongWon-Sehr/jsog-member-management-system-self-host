@@ -150,7 +150,8 @@ async function run(db, ctx) {
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
     case 'register':
-      return register(W, rest, buddyNames, form);
+      // 명령어 토큰으로 register 를 부른 경우(운동인증·/운동인증)만 그 첫 토큰을 떼고 인라인 운동을 넘긴다
+      return register(W, COMMANDS[cmd] === 'register' ? words.join(' ') : rest, buddyNames, form);
     case 'list': {
       const logs = await weekLogs(W, me.id);
       return logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join(' ') : '이번 주 기록이 없어요.';
