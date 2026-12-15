@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clockTime, dateHint, memberMatcher, multiDayHints, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
+import { clockTime, dateHint, lastTally, memberMatcher, multiDayHints, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
 
 const members = [
   { id: 'jw', name: '😾민수' },
@@ -101,6 +101,15 @@ test('한 주 대화 → 후보: 범위 밖 버림, 시간 없는 날짜 추정,
   assert.deepEqual(tally, { jw: 3, hw: 2, cj: 1, hj: 1 });
   assert.equal(new Set(rows.map((r) => r.source_key)).size, rows.length);
   assert.ok(rows.every((r) => /^[0-9a-f]{64}$/.test(r.source_key)));
+});
+
+test('lastTally: 집계표 맨 앞에 @발신자 접두어가 붙어도 "주차" 줄을 찾아 읽는다', () => {
+  const match = memberMatcher(members);
+  const prefixed = { Message: '@동원\n💨 2026년 12-1 주차 (11/30-12/6)\n😾민수 : 1 ✅\n🐶지은 : 2' };
+  assert.deepEqual(lastTally([prefixed], match), { jw: 1, hw: 2 });
+  // 접두어 없는 집계표도 그대로
+  const plain = { Message: '💨 2026년 12-1 주차 (11/30-12/6)\n😾민수 : 3\n🐶지은 : 0' };
+  assert.deepEqual(lastTally([plain], match), { jw: 3, hw: 0 });
 });
 
 test('이미 있는 기록: 같은 메시지는 등록됨, 같은 일시·운동은 제외, 같은 날 같은 운동은 경고(기본 제외)', async () => {

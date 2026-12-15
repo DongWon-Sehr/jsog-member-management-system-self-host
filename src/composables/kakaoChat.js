@@ -210,9 +210,10 @@ const ENTRY_RE = /^(.{1,20}?)\s*[:：]\s*(\d{0,2})/;
 export function lastTally(rows, matchMember) {
   for (let i = rows.length - 1; i >= 0; i--) {
     const lines = rows[i].Message.split('\n');
-    if (!/주\s*차/.test(lines[0]) || lines.length < 3) continue;
+    const h = lines.findIndex((l) => /주\s*차/.test(l)); // '@발신자' 접두어가 붙어도 '주차' 줄부터 읽는다
+    if (h < 0 || lines.length - h < 3) continue;
     const tally = {};
-    for (const line of lines.slice(1)) {
+    for (const line of lines.slice(h + 1)) {
       const e = ENTRY_RE.exec(line.trim());
       const member = e && matchMember(e[1]);
       if (member) tally[member.id] = e[2] === '' ? 0 : Number(e[2]);
@@ -253,28 +254,6 @@ export function clockTime(text) {
   const ambiguous = mer === null && h >= 1 && h <= 12;
   const hour = mer === null ? h % 24 : (h % 12) + mer; // 수식어 있으면 그 말대로 12→24
   return { time: `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`, rest: cut(text, m), ambiguous };
-}
-
-/**
- * 구조화 인증 폼 → { when, type, dur, title } (종류·시간이 둘 다 있을 때만, 아니면 null). 라벨 줄은 순서 무관.
- *   @봇 운동인증
- *   - 운동일시: 어제 07:30   (없거나 해석 불가면 전송시각)
- *   - 운동종류: 헬스, 러닝   (여러 개여도 한 번. 기록 종류는 처음 것)
- *   - 운동시간: 70분
- *   - 같이한 사람: @회원나   (@멘션은 호출하는 쪽이 stripMentions 로 따로 뽑는다)
- */
-export function parseCertForm(text) {
-  const field = {};
-  for (const line of String(text).split('\n')) {
-    const m = /^[\s\-*•·]*([가-힣 ]+?)\s*[:：]\s*(.*)$/.exec(line);
-    if (!m) continue;
-    const label = m[1].replace(/\s/g, '');
-    const val = m[2].trim();
-    if (/^운동일시$|^일시$/.test(label)) field.when = val;
-    else if (/^운동종류$|^종류$/.test(label)) field.type = val;
-    else if (/^운동시간$|^시간$/.test(label)) field.dur = val;
-  }
-  return field.type && field.dur ? field : null;
 }
 
 const DURATION_ALL_RE = new RegExp(DURATION_RE.source, 'g');
