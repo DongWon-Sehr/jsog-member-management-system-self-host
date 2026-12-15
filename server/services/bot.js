@@ -8,7 +8,7 @@ import { assertSuperPassAvailable, getRecordsByWeek } from './workout.js';
 import { batchSaveWorkoutLogs, importWorkoutLogs } from './workoutLog.js';
 import { nowKst, num, rows, toDateString } from '../util.js';
 
-const RATE_LIMIT = 5; // 보낸 사람당 1분
+const RATE_LIMIT = 10; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
 const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
@@ -29,6 +29,7 @@ const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분'
 const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
+  rateLimited: '⏳ 잠깐 사이 요청이 많아요. 잠시 후 다시 보내 주세요',
   rest: '💤 이번 주는 휴식주예요.',
   minutes: () => `⚠️ 운동 시간을 찾지 못했어요. 예) - 운동시간: 70분`,
   type: (t) => `⚠️ 운동 종류를 모르겠어요: "${t}". 예) - 운동종류: 헬스`,
@@ -45,7 +46,6 @@ const R = {
   cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
   superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
-  superPassDone: '🎫 슈퍼패스 사용 완료',
   help: (bot) =>
     [
       '📋 인증봇 사용법 (명령은 / 로 시작해요)',
@@ -110,7 +110,7 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
   if (!mentioned && !msg.includes(`@${bot.name}`)) return null;
 
   const recent = await db.prepare('SELECT COUNT(*) AS n FROM bot_commands WHERE sender_key = ? AND created_at > ?').bind(senderKey, nowKst(new Date(now - 60_000))).first();
-  if (recent.n >= RATE_LIMIT) return null;
+  if (recent.n >= RATE_LIMIT) return senderName ? `@${senderName}\n${R.rateLimited}` : R.rateLimited;
 
   const base = `${roomId}\n${chatLogId}`; // 멱등 키: 같은 chatLogId 가 다시 와도 한 번만 등록
   const key = await sha256(base);
@@ -430,7 +430,7 @@ async function edit(W, n, body, buddyNames) {
 
 /**
  * 보낸 사람의 이번 주 슈퍼패스 사용 처리(super_pass=1). batchSaveWorkoutLogs 가 assertSuperPassAvailable 로
- * "그 주 1회 이상 + 월 1회" 를 검사해 throw 할 수 있다. 실패는 사유만, 성공은 🎫 집계표(이미 썼어도 멱등).
+ * "그 주 1회 이상 + 월 1회" 를 검사해 throw 할 수 있다. 실패는 사유만, 성공은 (슈퍼패스) 표시된 집계표(이미 썼어도 멱등).
  */
 async function superpass(W) {
   const { db, me, week } = W;
@@ -442,7 +442,7 @@ async function superpass(W) {
     if (m.includes('이미')) fail(R.superPassUsed);
     fail(m.replace(/^\[슈퍼패스 정책 위반\]\s*/, ''));
   }
-  return tally(W, new Map([[me.id, ' 🎫']]), [R.superPassDone]);
+  return tally(W, new Map([[me.id, ' (슈퍼패스)']]), []);
 }
 
 /** 집계표(4-1): 회원들이 복붙하던 양식 그대로라 lastTally 가 읽는다. notes 는 첫 줄 아래에 붙인다. */

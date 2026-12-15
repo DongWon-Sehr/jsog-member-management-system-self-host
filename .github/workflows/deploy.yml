@@ -81,11 +81,31 @@ jobs:
                   KAKAO_CLIENT_SECRET: env.KAKAO_CLIENT_SECRET, JSOG_BOT_TOKEN: env.JSOG_BOT_TOKEN, KAKAO_CHAT_ID: env.KAKAO_CHAT_ID, JSOG_BOT_NAME: env.JSOG_BOT_NAME}' > "$file"
           npx wrangler pages secret bulk "$file" --project-name "$CF_PAGES_PROJECT"
 
-      - name: Deploy to Cloudflare Pages
-        run: npx wrangler pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch=main --commit-dirty=true
-
-      # 설정 거부(모든 요청 500)나 D1 바인딩 누락을 잡는다
-      - name: Health check
+      - name: Deploy to Cloudflare Pages (Functions 검증·필요시 재배포)
         env:
           APP_ORIGIN: ${{ vars.APP_ORIGIN }}
-        run: curl -fsS --retry 6 --retry-delay 10 --retry-all-errors "$APP_ORIGIN/healthz"
+        run: |
+          set -u
+          serves_fn() { # 새 배포 URL 의 /healthz 본문이 ok 인지(= Functions 정상) 최대 8회
+            for i in $(seq 1 8); do
+              [ "$(curl -fsS -m 15 "$1/healthz" 2>/dev/null)" = "ok" ] && return 0
+              sleep 5
+            done
+            return 1
+          }
+          ok=""
+          for attempt in 1 2 3; do
+            out="$(npx wrangler pages deploy dist --project-name "$CF_PAGES_PROJECT" --branch=main --commit-dirty=true 2>&1)"
+            echo "$out"
+            url="$(printf '%s' "$out" | grep -oE 'https://[a-z0-9]+\.'"$CF_PAGES_PROJECT"'\.pages\.dev' | head -1)"
+            if [ -z "$url" ]; then echo "::warning::배포 URL 파싱 실패(attempt $attempt)"; continue; fi
+            if serves_fn "$url"; then ok=1; echo "✅ Functions 정상: $url"; break; fi
+            echo "::warning::배포 $attempt 가 Functions 없이 떴음($url/healthz != ok). 재배포."
+          done
+          [ -n "$ok" ] || { echo "::error::3회 재배포 모두 Functions 누락 — 수동 확인 필요"; exit 1; }
+          # production alias 전파 확인(새 배포 자체는 이미 정상이므로 지연이면 경고만)
+          for i in $(seq 1 12); do
+            [ "$(curl -fsS -m 15 "$APP_ORIGIN/healthz" 2>/dev/null)" = "ok" ] && { echo "✅ alias ok: $APP_ORIGIN"; exit 0; }
+            sleep 5
+          done
+          echo "::warning::$APP_ORIGIN/healthz 아직 ok 아님(전파 지연 가능). 새 배포는 정상."
