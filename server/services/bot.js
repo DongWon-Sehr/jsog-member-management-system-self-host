@@ -109,6 +109,8 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
       throw err;
     }
   }
+  // 실패·안내 답장(집계표 💨 가 아닌 것)엔 보낸 사람 @이름 을 첫 줄로 붙인다(동시 다발 실패 구분용, 실제 멘션 아님). senderName 은 회원매칭 실패해도 항상 있다.
+  if (reply && !reply.startsWith('💨') && senderName) reply = `@${senderName}\n${reply}`;
   await db
     .prepare('UPDATE bot_commands SET member_id = ?, command = ?, logs = ?, reply = ? WHERE source_key = ?')
     .bind(ctx.memberId, ctx.command, JSON.stringify(ctx.logs), reply, key)

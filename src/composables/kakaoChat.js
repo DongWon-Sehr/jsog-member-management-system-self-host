@@ -317,7 +317,7 @@ const HINT_AFTER_MS = 10 * 60 * 1000;
 const PHOTO_WINDOW_MS = 15 * 60 * 1000;
 const isPhoto = (msg) => /^(Photo|사진|Photos|\d+ photos|사진 \d+장)$/i.test(msg.trim());
 // 인증봇이 방에 쓴 답장(집계표·안내·내역)은 가져오기에서 뺀다
-const isBotReply = (msg) => /^(💨|⚠️|ℹ️|💤|사용법:|\d+\)\s)/.test(String(msg).trim());
+const isBotReply = (msg) => /^(@|💨|⚠️|ℹ️|💤|❓|📋|사용법:|\d+\)\s)/.test(String(msg).trim());
 const msOf = (date) => Date.parse(date.replace(' ', 'T') + 'Z');
 
 export async function sha256(text) {
