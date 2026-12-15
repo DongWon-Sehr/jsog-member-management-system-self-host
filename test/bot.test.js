@@ -46,8 +46,10 @@ function setup() {
       opts.now ?? postedAt,
     );
   };
-  // 인증(register)은 슬래시 필수: 인라인 운동 앞에 /운동인증 토큰을 붙여 보낸다.
-  const reg = (sender, text, opts = {}) => send(sender, `/운동인증 ${text}`, opts);
+  // 인증(register)은 폼 전용: 운동일시/운동종류/운동시간 라벨로 보낸다. 기본 운동일시는 '지금'(전송시각 등록).
+  const formMsg = (type, dur, { when = '지금', buddies } = {}) =>
+    ['/운동인증', `- 운동일시: ${when}`, `- 운동종류: ${type}`, `- 운동시간: ${dur}`, ...(buddies ? [`- 운동버디: ${buddies}`] : [])].join('\n');
+  const reg = (sender, type, dur, opts = {}) => send(sender, formMsg(type, dur, opts), opts);
   const logs = (name) => app.raw.prepare('SELECT * FROM workout_logs WHERE member_id = ? ORDER BY workout_date, rowid').all(ids[name]);
   const count = (name, week = 3) => app.raw.prepare('SELECT count FROM workout_records WHERE member_id = ? AND year = 2026 AND month = 12 AND week_number = ?').get(ids[name], week)?.count ?? 0;
   const line = (reply, name) => reply.split('\n').find((l) => l.startsWith(`${name} :`));
@@ -72,13 +74,13 @@ test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 
   assert.deepEqual(await (await post(app, { ...body, roomId: '999' })).json(), { reply: null });
   assert.deepEqual(await (await post(app, { ...body, text: '헬스 70분' })).json(), { reply: null });
 
-  // 오늘이 든 주가 있으면 실제 시각으로 현황 답장
+  // 오늘이 든 주가 있으면 실제 시각으로 현황 답장(@발신자 접두어 + 💨/💤)
   const today = nowKst().slice(0, 10);
   if (!app.raw.prepare('SELECT 1 FROM workout_weeks WHERE start_date <= ? AND end_date >= ?').get(today, today)) addWeek(app.raw, { year: 2099, month: 1, week_number: 1, start_date: today, end_date: today });
   const res = await post(app, body);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
-  assert.match((await res.json()).reply, /^(💨|💤)/);
+  assert.match((await res.json()).reply, /^@[^\n]+\n(💨|💤)/);
 });
 
 test('봇 자신이 보낸 메시지는 멘션·슬래시 명령이어도 통째로 무시(return null)', async () => {
@@ -103,24 +105,24 @@ test('슬래시 필수: 슬래시 없는 태그/폼/인라인·모르는 명령�
   assert.ok(hasList(await send(A, '안녕')));
 });
 
-test('실패·안내 답장은 보낸 사람 @이름 으로 시작(동시 다발 구분), 성공 집계표는 💨 로 시작', async () => {
+test('모든 답장은 보낸 사람 @이름 으로 시작(성공 집계표·내기록·현황 포함)', async () => {
   const { send, reg } = setup();
-  // 실패: unknown·noMember·범위·dup 모두 @{senderName} 첫 줄
+  // 실패: unknown·noMember·범위 모두 @{senderName} 첫 줄
   assert.ok((await send(B, '안녕')).startsWith(`@${B}\n`));
-  assert.ok((await reg('🍷나', '헬스 70분', { senderKey: 'kkey-none' })).startsWith('@🍷나\n')); // 회원매칭 실패여도 senderName 으로 표시
-  assert.ok((await reg(C, '12/1 헬스 70분')).startsWith(`@${C}\n`));
-  // 성공 집계표·/내기록·/현황 은 @ 없이 💨
-  assert.ok((await reg(A, '헬스 70분', { at: at('2026-12-16 07:00:00') })).startsWith('💨'));
-  assert.ok((await send(A, '/내기록')).startsWith('💨'));
-  assert.ok((await send(A, '/현황')).startsWith('💨'));
+  assert.ok((await reg('🍷나', '헬스', '70분', { senderKey: 'kkey-none' })).startsWith('@🍷나\n')); // 회원매칭 실패여도 senderName 으로 표시
+  assert.ok((await reg(C, '헬스', '70분', { when: '12/1' })).startsWith(`@${C}\n`));
+  // 성공 집계표·/내기록·/현황 도 @발신자 로 시작(통일)
+  assert.ok((await reg(A, '헬스', '70분', { at: at('2026-12-16 07:00:00') })).startsWith(`@${A}\n💨`));
+  assert.ok((await send(A, '/내기록')).startsWith(`@${A}\n💨`));
+  assert.ok((await send(A, '/현황')).startsWith(`@${A}\n💨`));
 });
 
-test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), lastTally 로 다시 읽으면 같은 숫자', async () => {
+test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), 접두어 붙은 집계표도 lastTally 가 다시 읽음', async () => {
   const { app, ids, send, reg, count, line } = setup();
-  const reply = await reg(A, '헬스 70분', { at: at('2026-12-16 07:10:05') });
+  const reply = await reg(A, '헬스', '70분', { at: at('2026-12-16 07:10:05') });
   assert.equal(count(A), 1);
   assert.deepEqual(app.raw.prepare('SELECT workout_date, workout_type, duration_minutes FROM workout_logs WHERE member_id = ?').all(ids[A]).map((l) => [l.workout_date, l.workout_type, l.duration_minutes]), [['2026-12-16 07:10:05', '헬스', 70]]);
-  assert.match(reply, /^💨 2026년 12-3 주차 \(12\/14-12\/20\)\n- 인증: @인증봇 \/운동인증 헬스 70분/);
+  assert.ok(reply.startsWith(`@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n- 인증:`));
   assert.equal(line(reply, A), `${A} : 1 ✅`);
   assert.equal(line(reply, B), `${B} :`);
   const members = [A, B, C].map((name) => ({ id: ids[name], name }));
@@ -131,7 +133,7 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), lastTally 로 다�
   assert.equal(line(status, A), `${A} : 1`);
   assert.equal(count(A), 1);
   // 운동 인정 기준 미달은 표시만
-  assert.match(line(await reg(B, '러닝 20분'), B), /✅ \(러닝 30분 미만\)$/);
+  assert.match(line(await reg(B, '러닝', '20분'), B), /✅ \(러닝 30분 미만\)$/);
   assert.equal(count(B), 1);
   // 모르는 말은 unknown(여러 줄 + 슬래시 명령 안내)
   const help = await send(C, '안녕');
@@ -139,77 +141,114 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), lastTally 로 다�
   assert.ok(help.includes('/운동인증') && help.includes('/내기록') && help.includes('/슈퍼패스'));
 });
 
-test('파싱: + 는 1회, , 는 각각, 구분 없는 여러 운동·횟수·모르는 종류는 실패, 시각·여러 날', async () => {
+test('파싱: + 는 1회, 구분 없는 여러 운동·횟수·모르는 종류·시간 없음은 실패, 시각·여러 날', async () => {
   const { reg, logs, count } = setup();
-  assert.match(await reg(A, '웨이트+트레드밀 90분'), /✅/);
+  assert.match(await reg(A, '웨이트+트레드밀', '90분'), /✅/);
   assert.deepEqual(logs(A).map((l) => [l.workout_type, l.duration_minutes]), [['헬스', 90]]);
 
-  const two = await reg(B, '요가 60분, 러닝 30분');
-  assert.match(two, /\n✅ 2회 등록\n/);
+  // 서로 다른 종류를 각각 올리면 각각 1회(폼은 한 명령 1건이라 명령을 나눠 보낸다)
+  await reg(B, '요가', '60분');
+  await reg(B, '러닝', '30분');
   assert.deepEqual(logs(B).map((l) => [l.workout_type, l.duration_minutes]).sort(), [['러닝', 30], ['요가', 60]]);
   assert.equal(count(B), 2);
 
-  assert.equal(await reg(C, '클밍 2시간 춤 3시간'), `@${C}\n⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요`);
-  assert.equal(await reg(C, '요가 2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 예) @인증봇 /운동인증 요가 60분`);
-  assert.match(await reg(C, '뜨개질 60분'), /^@[^\n]+\n⚠️ 운동 종류를 모르겠어요: "뜨개질 60분"/);
-  assert.match(await reg(C, '헬스'), /^@[^\n]+\n⚠️ 운동 시간을 찾지 못했어요/);
+  assert.equal(await reg(C, '클밍 2시간 춤', '3시간'), `@${C}\n⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요`);
+  assert.equal(await reg(C, '요가', '2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 예) @인증봇 /운동인증 요가 60분`);
+  assert.match(await reg(C, '뜨개질', '60분'), /^@[^\n]+\n⚠️ 운동 종류를 모르겠어요: "뜨개질 60분"/);
+  assert.match(await reg(C, '헬스', '많이'), /^@[^\n]+\n⚠️ 운동 시간을 찾지 못했어요/);
   assert.equal(logs(C).length, 0);
 
-  await reg(C, '12/14 07:30 헬스 70분');
-  await reg(C, '어제 요가 50분');
+  await reg(C, '헬스', '70분', { when: '12/14 07:30' });
+  await reg(C, '요가', '50분', { when: '어제' });
   assert.deepEqual(logs(C).map((l) => l.workout_date), ['2026-12-14 07:30:00', '2026-12-15']);
 
   // '2번째'(순서 표현)는 횟수 오류가 아니다. B 는 앞서 2회(요가·러닝) + 1 = 3
-  assert.match(await reg(B, '헬스 70분 (2번째)'), /✅/);
+  assert.match(await reg(B, '헬스', '70분 (2번째)'), /✅/);
   assert.equal(count(B), 3);
 
   const { reg: reg2, logs: logs2 } = setup();
-  await reg2(A, '월화 헬스 50분', { at: at('2026-12-16 21:00:00') });
+  await reg2(A, '헬스', '50분', { when: '월화', at: at('2026-12-16 21:00:00') });
   assert.deepEqual(logs2(A).map((l) => l.workout_date), ['2026-12-14', '2026-12-15']);
 });
 
-test('구조화 인증 폼: 종류 여러 개여도 1회(처음 종류), 같이한 사람 @멘션, 일시 해석 실패 안내', async () => {
+test('구조화 인증 폼: 종류 여러 개여도 1회(처음 종류), 운동버디 @멘션 함께 등록', async () => {
   const { send, logs, count, line } = setup();
-  const reply = await send(A, `/운동인증\n- 운동종류: 헬스, 러닝\n- 운동시간: 70분\n- 같이한 사람: @${B}`, { at: at('2026-12-16 09:00:00') });
+  const reply = await send(A, `/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스, 러닝\n- 운동시간: 70분\n- 운동버디: @${B}`, { at: at('2026-12-16 09:00:00') });
   assert.equal(count(A), 1); // 종류 2개여도 1회
-  assert.equal(count(B), 1); // 같이한 사람도 1회
+  assert.equal(count(B), 1); // 운동버디도 1회
   assert.deepEqual(logs(A).map((l) => [l.workout_type, l.duration_minutes]), [['헬스', 70]]); // 기록 종류는 처음 것
   assert.match(line(reply, A), /✅/);
-
-  // 일시를 못 읽으면 전송시각 + 안내
-  const r2 = await send(C, '/운동인증\n- 운동일시: 운동 끝나고\n- 운동종류: 요가\n- 운동시간: 50분', { at: at('2026-12-16 10:00:00') });
-  assert.match(r2, /일시 해석 실패/);
-  assert.equal(count(C), 1);
-  assert.deepEqual(logs(C).map((l) => [l.workout_type, l.workout_date]), [['요가', '2026-12-16 10:00:00']]);
 });
 
-test('구조화 인증 폼 운동일시 "지금/방금전": 전송시각으로 등록, 날짜 못 읽음 경고 없음', async () => {
+test('폼 전용: 비폼/필수 라벨 누락은 formGuide, 운동일시 해석 불가는 whenBad', async () => {
+  const { send, count } = setup();
+  // 인라인(폼 아님) → formGuide
+  const inline = await send(A, '/운동인증 헬스 70분', { at: at('2026-12-16 09:00:00') });
+  assert.match(inline, /인증 폼 형식이 맞지 않아요/);
+  assert.ok(inline.startsWith(`@${A}\n`));
+  assert.equal(count(A), 0);
+  // 운동종류/운동시간 라벨 없음(운동일시만) → formGuide
+  assert.match(await send(A, '/운동인증\n- 운동일시: 지금', { at: at('2026-12-16 09:05:00') }), /인증 폼 형식이 맞지 않아요/);
+  assert.equal(count(A), 0);
+  // 운동일시 라벨 없음 → formGuide
+  assert.match(await send(B, '/운동인증\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 09:10:00') }), /인증 폼 형식이 맞지 않아요/);
+  assert.equal(count(B), 0);
+  // 운동일시 빈 값 → formGuide
+  assert.match(await send(B, '/운동인증\n- 운동일시:\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 09:12:00') }), /인증 폼 형식이 맞지 않아요/);
+  assert.equal(count(B), 0);
+  // 운동일시 적었지만 해석 불가 → whenBad(등록 안 됨)
+  const bad = await send(C, '/운동인증\n- 운동일시: 어쩌구\n- 운동종류: 요가\n- 운동시간: 50분', { at: at('2026-12-16 09:15:00') });
+  assert.match(bad, /운동일시를 못 읽었어요/);
+  assert.equal(count(C), 0);
+});
+
+test('운동버디: @ 유무 무관 회원 매칭, 비회원은 본인만 등록 + 제외 노티, 줄 없으면 노티 없음', async () => {
+  const { send, count, line } = setup();
+  // @ 붙은 운동버디 → 함께 등록
+  await send(A, `/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분\n- 운동버디: @${B}`, { at: at('2026-12-16 09:00:00') });
+  assert.equal(count(B), 1);
+  // @ 없는 운동버디도 동일 동작
+  await send(A, `/운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 50분\n- 운동버디: ${C}`, { at: at('2026-12-16 10:00:00') });
+  assert.equal(count(C), 1);
+
+  // 비회원(@ 유무 무관) → 본인만 등록 성공 + 제외 노티(B 는 앞서 받은 헬스와 겹치지 않게 요가로)
+  const r1 = await send(B, `/운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 50분\n- 운동버디: @없는사람`, { at: at('2026-12-16 11:00:00') });
+  assert.equal(count(B), 2);
+  assert.match(r1, /없는사람 는 회원이 아니라 제외했어요/);
+  assert.match(line(r1, B), /✅/);
+  const r2 = await send(B, `/운동인증\n- 운동일시: 지금\n- 운동종류: 수영\n- 운동시간: 40분\n- 운동버디: 없는사람2`, { at: at('2026-12-16 12:30:00') });
+  assert.match(r2, /없는사람2 는 회원이 아니라 제외했어요/);
+
+  // 운동버디 줄 없음 → 본인만, 제외 노티 없음
+  const r3 = await send(C, `/운동인증\n- 운동일시: 지금\n- 운동종류: 수영\n- 운동시간: 40분`, { at: at('2026-12-16 13:00:00') });
+  assert.doesNotMatch(r3, /제외했어요/);
+});
+
+test('구조화 폼 운동일시 "지금/방금전": 전송시각으로 등록(경고 없음), 해석 불가는 whenBad', async () => {
   const { send, logs, count } = setup();
   const r1 = await send(A, '/운동인증\n- 운동종류: 헬스\n- 운동시간: 70분\n- 운동일시: 지금', { at: at('2026-12-16 09:15:00') });
   assert.equal(count(A), 1);
   assert.deepEqual(logs(A).map((l) => [l.workout_type, l.workout_date]), [['헬스', '2026-12-16 09:15:00']]);
-  assert.doesNotMatch(r1, /일시 해석 실패/);
+  assert.ok(r1.startsWith(`@${A}\n💨`));
 
   const r2 = await send(B, '/운동인증\n- 운동종류: 요가\n- 운동시간: 50분\n- 운동일시: 방금전', { at: at('2026-12-16 10:30:00') });
   assert.equal(count(B), 1);
   assert.deepEqual(logs(B).map((l) => [l.workout_type, l.workout_date]), [['요가', '2026-12-16 10:30:00']]);
-  assert.doesNotMatch(r2, /일시 해석 실패/);
 
-  // 회귀: 의미없는 일시는 기존대로 경고
+  // 못 읽는 일시 → whenBad(등록 안 됨)
   const r3 = await send(C, '/운동인증\n- 운동종류: 헬스\n- 운동시간: 70분\n- 운동일시: 어쩌구', { at: at('2026-12-16 11:00:00') });
-  assert.match(r3, /일시 해석 실패/);
-  assert.equal(count(C), 1);
+  assert.match(r3, /운동일시를 못 읽었어요/);
+  assert.equal(count(C), 0);
 });
 
-test('한글 시각: 맨 시각은 가까운 과거, 오전/오후 수식어는 그대로, 콜론 회귀', async () => {
+test('한글 시각: 맨 시각은 가까운 과거, 오전/오후 수식어는 그대로, 콜론 회귀, 못 읽으면 whenBad', async () => {
   const { send, logs } = setup();
   const form = (type, dur, when) => `/운동인증\n- 운동종류: ${type}\n- 운동시간: ${dur}분\n- 운동일시: ${when}`;
   const dateOf = (name, type) => logs(name).find((l) => l.workout_type === type).workout_date;
 
   // 맨 "8시40분": 22:35 전송이면 가까운 과거 20:40, 09:00 전송이면 08:40
-  const r1 = await send(A, form('헬스', 70, '8시40분'), { at: at('2026-12-16 22:35:00') });
+  await send(A, form('헬스', 70, '8시40분'), { at: at('2026-12-16 22:35:00') });
   assert.equal(dateOf(A, '헬스'), '2026-12-16 20:40:00');
-  assert.doesNotMatch(r1, /일시 해석 실패/);
   await send(B, form('요가', 50, '8시 40분'), { at: at('2026-12-16 09:00:00') });
   assert.equal(dateOf(B, '요가'), '2026-12-16 08:40:00');
 
@@ -229,50 +268,47 @@ test('한글 시각: 맨 시각은 가까운 과거, 오전/오후 수식어는 
   await send(A, form('등산', 50, '20:40'), { at: at('2026-12-16 21:30:00') });
   assert.equal(dateOf(A, '등산'), '2026-12-16 20:40:00');
 
-  // 수식어 없고 못 읽는 말은 기존대로 전송시각 + 경고
+  // 수식어 없고 못 읽는 말은 whenBad(등록 안 됨)
   const r2 = await send(B, form('헬스', 70, '어쩌구'), { at: at('2026-12-16 11:00:00') });
-  assert.match(r2, /일시 해석 실패/);
-  assert.equal(dateOf(B, '헬스'), '2026-12-16 11:00:00');
+  assert.match(r2, /운동일시를 못 읽었어요/);
+  assert.equal(logs(B).filter((l) => l.workout_type === '헬스').length, 0);
 });
 
 test('식별: senderKey 매핑 우선(닉네임 바뀌어도), 정확한 닉네임만', async () => {
   const { app, ids, reg, count } = setup();
-  await reg(A, '헬스 70분', { senderKey: 'kkey-A' });
+  await reg(A, '헬스', '70분', { senderKey: 'kkey-A' });
   assert.equal(count(A), 1);
   assert.equal(app.raw.prepare('SELECT member_id FROM bot_senders WHERE room = ? AND sender_key = ?').get(BOT.room, 'kkey-A').member_id, ids[A]);
   // 닉네임이 바뀌어도 senderKey 로 A 로 식별
-  await reg('🐶딴닉네임', '요가 50분', { senderKey: 'kkey-A' });
+  await reg('🐶딴닉네임', '요가', '50분', { senderKey: 'kkey-A' });
   assert.equal(count(A), 2);
   // 부분 닉네임은 안 붙는다(🍷나 ≠ 🍷회원나)
-  assert.match(await reg('🍷나', '헬스 70분', { senderKey: 'kkey-new' }), /회원을 찾지 못했어요/);
+  assert.match(await reg('🍷나', '헬스', '70분', { senderKey: 'kkey-new' }), /회원을 찾지 못했어요/);
 });
 
 test('접두어·멘션 판별: [Mention]/[Reply in thread] 떼기, @봇 없이 [Mention] 만으로도', async () => {
   const { send, count } = setup();
-  await send(A, '', { raw: '[Mention] /운동인증 헬스 70분', chatLogId: 'p1' });
+  await send(A, '', { raw: '[Mention] /운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분', chatLogId: 'p1' });
   assert.equal(count(A), 1);
-  await send(B, '', { raw: `[Reply in thread] [Mention] @${BOT.name} /운동인증 요가 50분`, chatLogId: 'p2' });
+  await send(B, '', { raw: `[Reply in thread] [Mention] @${BOT.name} /운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 50분`, chatLogId: 'p2' });
   assert.equal(count(B), 1);
   // 접두어·@봇 전혀 없음 → 무시
-  assert.equal(await send(C, '', { raw: '/운동인증 헬스 70분', chatLogId: 'p3' }), null);
+  assert.equal(await send(C, '', { raw: '/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분', chatLogId: 'p3' }), null);
 });
 
-test('함께 운동: @멘션만, 이중 등록 방지(3시간 창), 보낸 사람 취소는 그 명령 전부(고쳐진 몫은 제외), 함께한 사람 취소는 자기 것만', async () => {
+test('운동버디: 이중 등록 방지(3시간 창), 보낸 사람 취소는 그 명령 전부(고쳐진 몫은 제외), 함께한 사람 취소는 자기 것만', async () => {
   const { send, reg, logs, count, line } = setup();
-  assert.match(await reg(A, '@없는사람 헬스 70분'), /회원을 찾지 못했어요.*\(@없는사람\)/);
-  assert.equal(logs(A).length, 0);
-
-  const reply = await reg(A, `@${B} @${C} 헬스 70분`);
+  const reply = await reg(A, '헬스', '70분', { buddies: `@${B} @${C}` });
   for (const n of [A, B, C]) {
     assert.equal(count(n), 1);
     assert.equal(line(reply, n), `${n} : 1 ✅`);
   }
   // B 가 같은 운동을 따로 올리면 넣지 않는다(3시간 안)
-  const dup = await reg(B, '헬스 70분');
+  const dup = await reg(B, '헬스', '70분');
   assert.match(dup, new RegExp(`ℹ️ ${A}님이 이미 함께 등록했어요`));
   assert.equal(count(B), 1);
   // 같은 날 다른 종류는 등록
-  await reg(B, '요가 50분');
+  await reg(B, '요가', '50분');
   assert.equal(count(B), 2);
 
   // C 의 취소는 C 기록만(가장 최근 등록 = 함께 운동 기록)
@@ -284,9 +320,9 @@ test('함께 운동: @멘션만, 이중 등록 방지(3시간 창), 보낸 사�
   assert.deepEqual(logs(B).map((l) => l.workout_type), ['요가']);
 });
 
-test('함께 운동 취소: 함께한 사람이 자기 몫을 고쳤으면 태그한 사람의 취소가 지우지 않는다', async () => {
+test('운동버디 취소: 함께한 사람이 자기 몫을 고쳤으면 태그한 사람의 취소가 지우지 않는다', async () => {
   const { send, reg, logs, count } = setup();
-  await reg(A, `@${B} 헬스 70분`);
+  await reg(A, '헬스', '70분', { buddies: `@${B}` });
   await send(B, '/인증수정 요가 60분'); // B 가 자기 몫(함께 등록된 헬스)을 요가로 고침
   assert.deepEqual(logs(B).map((l) => [l.workout_type, l.duration_minutes]), [['요가', 60]]);
   await send(A, '/인증취소'); // A 몫만 지워지고 B 의 수정본은 남는다
@@ -296,40 +332,40 @@ test('함께 운동 취소: 함께한 사람이 자기 몫을 고쳤으면 태�
 
 test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" 는 마감, 주 밖·미래 거부, 휴식주·주차 없음, 시계 보정', async () => {
   const { reg, logs, count } = setup();
-  await reg(A, '헬스 70분', { at: at('2026-12-20 23:59:59') });
+  await reg(A, '헬스', '70분', { at: at('2026-12-20 23:59:59') });
   assert.equal(count(A, 3), 1);
 
-  assert.equal(await reg(A, '어제 헬스 70분', { at: at('2026-12-21 00:00:00') }), `@${A}\n💤 이번 주는 휴식주예요.`);
-  assert.equal(await reg(B, '어제 헬스 70분', { at: at('2026-12-14 00:00:00') }), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
-  assert.equal(await reg(B, '일요일 헬스 70분'), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
-  assert.equal(await reg(B, '12/1 헬스 70분'), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
-  assert.equal(await reg(B, '12/19 헬스 70분'), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`); // 미래
+  assert.equal(await reg(A, '헬스', '70분', { when: '어제', at: at('2026-12-21 00:00:00') }), `@${A}\n💤 이번 주는 휴식주예요.`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '어제', at: at('2026-12-14 00:00:00') }), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '일요일' }), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '12/1' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '12/19' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`); // 미래
   // 오늘의 미래 시각도 거부
-  assert.equal(await reg(B, '18:00 헬스 70분', { at: at('2026-12-16 09:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '18:00', at: at('2026-12-16 09:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   // 수요일 월수금: 금(미래)은 지난주 마감이 아니라 범위 안내
-  assert.equal(await reg(B, '월수금 헬스 50분', { at: at('2026-12-16 21:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
+  assert.equal(await reg(B, '헬스', '50분', { when: '월수금', at: at('2026-12-16 21:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   assert.equal(count(B), 0);
-  assert.equal(await reg(B, '헬스 70분', { at: at('2027-03-01 12:00:00') }), `@${B}\n⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.`);
+  assert.equal(await reg(B, '헬스', '70분', { at: at('2027-03-01 12:00:00') }), `@${B}\n⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.`);
 
   // postedAt 이 미래면 서버 시각(24시간 안 과거는 믿는다)
-  await reg(C, '헬스 70분', { at: at('2026-12-19 09:00:00'), now: at('2026-12-16 09:00:00') });
+  await reg(C, '헬스', '70분', { at: at('2026-12-19 09:00:00'), now: at('2026-12-16 09:00:00') });
   assert.deepEqual(logs(C).map((l) => l.workout_date), ['2026-12-16 09:00:00']);
 });
 
 test('중복: 재전송(같은 chatLogId)은 1번만·같은 답장, 취소 재전송은 1건만, 같은 분·같은 종류 중복은 막음', async () => {
   const { send, reg, logs, count } = setup();
   const t = at('2026-12-16 08:00:00');
-  const first = await reg(A, '헬스 70분', { at: t, chatLogId: 'cl-1' });
-  assert.equal(await reg(A, '헬스 70분', { at: t, now: t + 30_000, chatLogId: 'cl-1' }), first);
+  const first = await reg(A, '헬스', '70분', { at: t, chatLogId: 'cl-1' });
+  assert.equal(await reg(A, '헬스', '70분', { at: t, now: t + 30_000, chatLogId: 'cl-1' }), first);
   assert.equal(count(A), 1);
 
-  await reg(A, '요가 50분', { at: at('2026-12-16 09:00:00') });
+  await reg(A, '요가', '50분', { at: at('2026-12-16 09:00:00') });
   await send(A, '/인증취소', { at: at('2026-12-16 10:00:00'), chatLogId: 'cl-cancel' });
   await send(A, '/인증취소', { at: at('2026-12-16 10:00:00'), now: at('2026-12-16 10:00:10'), chatLogId: 'cl-cancel' });
   assert.deepEqual(logs(A).map((l) => l.workout_type), ['헬스']);
 
   // 다른 메시지(다른 chatLogId)여도 같은 분·같은 종류면 중복으로 막고 안내한다
-  assert.match(await reg(A, '헬스 70분 !', { at: t + 20_000 }), /이미 등록된 운동이에요/);
+  assert.match(await reg(A, '헬스', '70분', { at: t + 20_000 }), /이미 등록된 운동이에요/);
   assert.equal(count(A), 1);
 });
 
@@ -360,14 +396,14 @@ test('크래시로 reply NULL 로 남은 명령은 30초 뒤 재전송이 다시
   const key = await sha256(`${BOT.room}\ncl-stale`);
   const old = nowKst(new Date(at('2026-12-16 12:00:00') - 40_000)); // 40초 전
   app.raw.prepare("INSERT INTO bot_commands (source_key, sender, sender_key, command, logs, reply, created_at) VALUES (?, ?, ?, 'register', '[]', NULL, ?)").run(key, A, keyOf(A), old);
-  assert.match(await reg(A, '헬스 70분', { at: at('2026-12-16 12:00:00'), chatLogId: 'cl-stale' }), /^💨/);
+  assert.match(await reg(A, '헬스', '70분', { at: at('2026-12-16 12:00:00'), chatLogId: 'cl-stale' }), new RegExp(`^@${A}\\n💨`));
   assert.equal(count(A), 1);
 });
 
 test('번호 명령: 취소 1번·수정 2번 형태도 번호로 읽는다', async () => {
   const { send, reg, logs } = setup();
-  await reg(A, '헬스 70분', { at: at('2026-12-15 08:00:00') });
-  await reg(A, '요가 50분', { at: at('2026-12-16 08:00:00') });
+  await reg(A, '헬스', '70분', { at: at('2026-12-15 08:00:00') });
+  await reg(A, '요가', '50분', { at: at('2026-12-16 08:00:00') });
   await send(A, '/인증취소 1번'); // 1번 = 15일 헬스(가장 최근이 아니다)
   assert.deepEqual(logs(A).map((l) => l.workout_type), ['요가']);
 });
@@ -377,9 +413,9 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
   // 관리자가 넣은 기록 + 메모
   app.raw.prepare("INSERT INTO workout_logs (id, member_id, workout_date, workout_type, duration_minutes, created_at) VALUES ('admin-1', ?, '2026-12-14 06:00:00', '수영', 40, '2026-01-01 00:00:00')").run(ids[A]);
   app.raw.prepare("INSERT INTO workout_records (id, member_id, year, month, week_number, count, super_pass, note, created_at, updated_at) VALUES ('r1', ?, 2026, 12, 3, 1, 0, '관리자 메모', '', '')").run(ids[A]);
-  await reg(B, '헬스 70분');
-  await reg(A, '헬스 70분');
-  assert.equal(await send(A, '/내역'), `💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/14 수영 40분\n2) 12/16 헬스 70분`);
+  await reg(B, '헬스', '70분');
+  await reg(A, '헬스', '70분');
+  assert.equal(await send(A, '/내역'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/14 수영 40분\n2) 12/16 헬스 70분`);
   assert.equal(await send(A, '/인증수정 3 요가 60분'), `@${A}\n⚠️ 3번 기록이 없어요. @인증봇 /내기록 으로 확인해 주세요.`);
 
   await send(A, '/인증수정 1 어제 요가 60분');
@@ -404,17 +440,17 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
 
 test('관리자 슈퍼패스 토글이 봇이 올린 횟수를 낡은 값으로 덮지 않는다(COUNT 재계산)', async () => {
   const { app, ids, reg, count } = setup();
-  await reg(A, '헬스 70분');
-  await reg(A, '요가 50분', { at: at('2026-12-17 08:00:00') });
+  await reg(A, '헬스', '70분');
+  await reg(A, '요가', '50분', { at: at('2026-12-17 08:00:00') });
   assert.equal(count(A), 2);
   // 관리자 화면이 낡은 count=1 로 토글 호출 → 서버가 기록 수(2)로 다시 센다
   await updateWorkoutCount(app.db, ids[A], 2026, 12, 3, 1, false, '메모');
   assert.equal(count(A), 2);
 });
 
-test('함께 운동 취소: 한 명이라도 슈퍼패스 규칙에 걸리면 아무것도 지우지 않는다', async () => {
+test('운동버디 취소: 한 명이라도 슈퍼패스 규칙에 걸리면 아무것도 지우지 않는다', async () => {
   const { app, ids, send, reg, count } = setup();
-  await reg(A, `@${B} 헬스 70분`);
+  await reg(A, '헬스', '70분', { buddies: `@${B}` });
   app.raw.prepare('UPDATE workout_records SET super_pass = 1 WHERE member_id = ?').run(ids[B]);
   assert.match(await send(A, '/인증취소'), /멤버는 12-3주차 운동 기록이 없습니다/);
   assert.deepEqual([count(A), count(B)], [1, 1]);
@@ -425,16 +461,16 @@ test('동시성: 서로 다른 회원 10명 동시 등록, 같은 회원 동시 
   const names = Array.from({ length: 10 }, (_, i) => `🏃회원${i}`);
   for (const name of names) addMember(app.raw, { name });
   const t = at('2026-12-17 20:00:00');
-  await Promise.all(names.map((name) => reg(name, '헬스 70분', { at: t })));
+  await Promise.all(names.map((name) => reg(name, '헬스', '70분', { at: t })));
   const counts = app.raw.prepare("SELECT m.name, r.count FROM workout_records r JOIN member m ON m.id = r.member_id WHERE m.name LIKE '🏃%'").all();
   assert.equal(counts.length, 10);
   assert.ok(counts.every((r) => r.count === 1));
 
-  await Promise.all([reg(A, '헬스 70분', { at: t }), reg(A, '요가 50분', { at: t })]);
+  await Promise.all([reg(A, '헬스', '70분', { at: t }), reg(A, '요가', '50분', { at: t })]);
   assert.equal(count(A), 2);
 
-  const same = await Promise.all([reg(B, '헬스 70분', { at: t, chatLogId: 'cl-same' }), reg(B, '헬스 70분', { at: t, chatLogId: 'cl-same' })]);
-  assert.equal(same.filter((r) => r?.startsWith('💨')).length, 1);
+  const same = await Promise.all([reg(B, '헬스', '70분', { at: t, chatLogId: 'cl-same' }), reg(B, '헬스', '70분', { at: t, chatLogId: 'cl-same' })]);
+  assert.equal(same.filter((r) => r?.includes('💨')).length, 1);
   assert.equal(count(B), 1);
 });
 
@@ -443,53 +479,53 @@ test('실패/거부는 집계표 없이 사유만, 성공 등록은 집계표', 
   const hasTally = (r) => [A, B, C].some((n) => line(r, n) !== undefined);
 
   // 성공 등록 → 집계표 있음(회귀)
-  const ok = await reg(A, '헬스 70분', { at: at('2026-12-16 07:10:05') });
-  assert.ok(hasTally(ok) && ok.startsWith('💨'));
+  const ok = await reg(A, '헬스', '70분', { at: at('2026-12-16 07:10:05') });
+  assert.ok(hasTally(ok) && ok.startsWith(`@${A}\n💨`));
 
   // 같은 분·종류 중복 재인증 → 사유만, 집계표 없음
-  const dup = await reg(A, '헬스 70분 !', { at: at('2026-12-16 07:10:40') });
+  const dup = await reg(A, '헬스', '70분', { at: at('2026-12-16 07:10:40') });
   assert.equal(dup, `@${A}\n⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)`);
   assert.ok(!hasTally(dup));
 
   // 회원 못 찾음(하드 에러) → 사유만
-  const nom = await reg('🍷나', '헬스 70분', { senderKey: 'kkey-x' });
+  const nom = await reg('🍷나', '헬스', '70분', { senderKey: 'kkey-x' });
   assert.ok(!hasTally(nom) && /회원을 찾지 못했어요/.test(nom));
 
   // 시간 없음 → 사유만
-  const noMin = await reg(B, '헬스');
+  const noMin = await reg(B, '헬스', '많이');
   assert.ok(!hasTally(noMin) && /운동 시간을 찾지 못했어요/.test(noMin));
 });
 
-test('슬래시 커맨드: /내기록(주차 헤더 + 이름 + 줄바꿈 목록)·/운동인증(폼·인라인)·/현황', async () => {
-  const { send, reg, count, line } = setup();
-  await reg(A, '헬스 70분', { at: at('2026-12-16 07:00:00') });
-  assert.equal(await send(A, '/내기록'), `💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/16 헬스 70분`);
+test('슬래시 커맨드: /내기록(주차 헤더 + 이름 + 줄바꿈 목록)·/운동인증(폼 전용)·/현황', async () => {
+  const { send, count, line } = setup();
+  await send(A, '/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 07:00:00') });
+  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/16 헬스 70분`);
 
-  const reg1 = await send(B, '/운동인증\n- 운동종류: 요가\n- 운동시간: 60분', { at: at('2026-12-16 09:00:00') });
+  const reg1 = await send(B, '/운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 60분', { at: at('2026-12-16 09:00:00') });
   assert.equal(count(B), 1);
   assert.match(line(reg1, B), /✅/);
 
   const st = await send(C, '/현황');
   assert.equal(line(st, A), `${A} : 1`);
 
-  // /운동인증 + 인라인 운동(폼 아님): 토큰을 떼고 등록(B 는 앞서 폼으로 요가 1건 → 2건)
+  // /운동인증 + 인라인 운동(폼 아님) → 더 이상 등록 안 됨, formGuide
   const inline1 = await send(B, '/운동인증 헬스 70분', { at: at('2026-12-16 10:00:00') });
-  assert.equal(count(B), 2);
-  assert.match(line(inline1, B), /✅/);
-  // 슬래시 없는 '운동인증 ...' 는 더 이상 등록 안 됨 → unknown
+  assert.match(inline1, /인증 폼 형식이 맞지 않아요/);
+  assert.equal(count(B), 1);
+  // 슬래시 없는 '운동인증 ...' 는 등록 안 됨 → unknown
   assert.match(await send(C, '운동인증 요가 50분', { at: at('2026-12-16 11:00:00') }), /^@[^\n]+\n❓ 알 수 없는 명령이에요/);
   assert.equal(count(C), 0);
 });
 
 test('/내기록: 기록이 없으면 주차 헤더 + 이름 + "이번 주 기록이 없어요."', async () => {
   const { send } = setup();
-  assert.equal(await send(A, '/내기록'), `💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n이번 주 기록이 없어요.`);
+  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n이번 주 기록이 없어요.`);
 });
 
 test('취소는 자기 것만: 본인 최근 1건 삭제, 타인 멘션은 거부', async () => {
   const { send, reg, logs, count } = setup();
-  await reg(A, '헬스 70분', { at: at('2026-12-15 08:00:00') });
-  await reg(A, '요가 50분', { at: at('2026-12-16 08:00:00') });
+  await reg(A, '헬스', '70분', { at: at('2026-12-15 08:00:00') });
+  await reg(A, '요가', '50분', { at: at('2026-12-16 08:00:00') });
 
   // 다른 회원 멘션한 취소 → 거부(아무것도 안 지움)
   assert.equal(await send(A, `/인증취소 @${B}`), `@${A}\n⚠️ 본인 인증만 취소할 수 있어요. @인증봇 /인증취소`);
@@ -512,7 +548,7 @@ test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같
   assert.equal(await send(A, '/슈퍼패스'), `@${A}\n⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.`);
 
   // 1회 이상이면 사용 완료(super_pass=1, 🎫 집계표)
-  await reg(A, '헬스 70분', { at: at('2026-12-16 07:00:00') });
+  await reg(A, '헬스', '70분', { at: at('2026-12-16 07:00:00') });
   const r = await send(A, '/슈퍼패스');
   assert.equal(sp(A), 1);
   assert.match(r, /🎫 슈퍼패스 사용 완료/);
@@ -524,7 +560,7 @@ test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같
 
   // 같은 달 다른 주(2주차)에 이미 썼으면 거부
   app.raw.prepare("INSERT INTO workout_records (id, member_id, year, month, week_number, count, super_pass, note, created_at, updated_at) VALUES ('sp-b2', ?, 2026, 12, 2, 1, 1, '', '', '')").run(ids[B]);
-  await reg(B, '헬스 70분', { at: at('2026-12-16 08:00:00') });
+  await reg(B, '헬스', '70분', { at: at('2026-12-16 08:00:00') });
   assert.equal(await send(B, '/슈퍼패스'), `@${B}\n⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).`);
   assert.equal(sp(B), 0); // 거부되어 week3 super_pass 는 그대로 0
 });
@@ -534,6 +570,6 @@ test('속도 제한: 같은 사람 1분에 6번째는 reply null', async () => {
   const t = at('2026-12-16 13:00:00');
   const replies = [];
   for (let i = 0; i < 6; i++) replies.push(await send(A, '/현황', { at: t + i * 1000 }));
-  assert.ok(replies.slice(0, 5).every((r) => r?.startsWith('💨')));
+  assert.ok(replies.slice(0, 5).every((r) => r?.includes('💨')));
   assert.equal(replies[5], null);
 });

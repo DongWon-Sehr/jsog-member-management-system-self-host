@@ -1,6 +1,6 @@
 // 인증봇: 단톡방 멘션 명령 → 운동 기록 등록·수정·취소 + 이번 주 집계표 답장(docs/kakao-bot.md).
 // 횟수는 importWorkoutLogs·batchSaveWorkoutLogs 가 batch 안에서 기록 수로 다시 센다. addWorkoutLog·deleteWorkoutLog(읽고 ±1)는 쓰지 않는다.
-import { addDays, clockTime, dateHint, memberMatcher, multiDayHints, parseCertForm, parseCertification, parseWorkouts, sha256, stripMentions } from '../../src/composables/kakaoChat.js';
+import { addDays, clockTime, dateHint, memberMatcher, multiDayHints, parseWorkouts, sha256, stripMentions } from '../../src/composables/kakaoChat.js';
 import { getActiveMembers } from './member.js';
 import { addLog } from './systemLog.js';
 import { getWeekByDate } from './week.js';
@@ -33,6 +33,7 @@ const R = {
   exists: 'ℹ️ 이미 등록된 기록이에요.',
   dup: '⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)',
   buddy: (names) => `ℹ️ ${names}님이 이미 함께 등록했어요`,
+  buddyExcluded: (names) => `⚠️ ${names.map((n) => `@${n}`).join(' · ')} 는 회원이 아니라 제외했어요`,
   noLog: (n, bot) => `⚠️ ${n ? `${n}번 ` : '이번 주 '}기록이 없어요. @${bot} /내기록 으로 확인해 주세요.`,
   editOne: (bot) => `⚠️ 수정은 한 건씩 해 주세요. 예) @${bot} /인증수정 헬스 60분`,
   cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
@@ -42,14 +43,22 @@ const R = {
   help: (bot) =>
     [
       '📋 인증봇 사용법 (명령은 / 로 시작해요)',
-      `• 운동 인증: @${bot} /운동인증  (인라인: @${bot} /운동인증 헬스 70분)`,
+      `• 운동 인증: @${bot} /운동인증 (다음 줄에 운동일시/운동종류/운동시간 라벨)`,
       `• 내 기록: @${bot} /내기록`,
-      `• 인증 취소: @${bot} /인증취소  (내 최근 인증 1건)`,
+      `• 인증 취소: @${bot} /인증취소 (내 최근 인증 1건)`,
       `• 슈퍼패스: @${bot} /슈퍼패스`,
-      `• 구조화 폼: /운동인증 다음 줄에 운동일시 / 운동종류 / 운동시간 라벨로도 인증돼요`,
     ].join('\n'),
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
-  whenFailed: '⏱️ 일시 해석 실패 → 전송시각 사용',
+  formGuide: (bot) =>
+    [
+      '⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:',
+      `@${bot} /운동인증`,
+      '- 운동일시: 8시40분',
+      '- 운동종류: 헬스',
+      '- 운동시간: 70분',
+      '- 운동버디: @민수',
+    ].join('\n'),
+  whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
 };
 
 /** 사용자 입력 문제: 답장으로 돌려주고 bot_commands 에 저장한다(재전송에도 같은 답). */
@@ -58,6 +67,29 @@ const fail = (reply) => {
 };
 
 const parseError = (parsed, bot) => ({ count: R.count(bot), multi: R.multi, minutes: R.minutes(bot), type: R.type(parsed.text) })[parsed.error];
+
+/**
+ * 구조화 인증 폼(봇 전용) → { when, type, dur, buddies } (운동종류·운동시간이 둘 다 있을 때만, 아니면 null). 라벨 줄은 순서 무관.
+ *   @봇 /운동인증
+ *   - 운동일시: 어제 07:30   (없거나 해석 불가면 실패)
+ *   - 운동종류: 헬스, 러닝   (여러 개여도 한 번. 기록 종류는 처음 것)
+ *   - 운동시간: 70분
+ *   - 운동버디: @민수        (@ 유무 무관, 콤마·공백 구분. 비회원은 제외)
+ */
+export function parseCertForm(text) {
+  const field = {};
+  for (const line of String(text).split('\n')) {
+    const m = /^[\s\-*•·]*([가-힣 ]+?)\s*[:：]\s*(.*)$/.exec(line);
+    if (!m) continue;
+    const label = m[1].replace(/\s/g, '');
+    const val = m[2].trim();
+    if (/^운동일시$|^일시$/.test(label)) field.when = val;
+    else if (/^운동종류$|^종류$/.test(label)) field.type = val;
+    else if (/^운동시간$|^시간$/.test(label)) field.dur = val;
+    else if (/^운동버디$|^같이한사람$|^함께$/.test(label)) field.buddies = val;
+  }
+  return field.type && field.dur ? field : null;
+}
 
 /**
  * 봇 앱이 넘긴 알림 한 건 → 답장 문장, 무시면 null. now 는 테스트용(epoch ms).
@@ -110,13 +142,14 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
       throw err;
     }
   }
-  // 실패·안내 답장(집계표 💨 가 아닌 것)엔 보낸 사람 @이름 을 첫 줄로 붙인다(동시 다발 실패 구분용, 실제 멘션 아님). senderName 은 회원매칭 실패해도 항상 있다.
-  if (reply && !reply.startsWith('💨') && senderName) reply = `@${senderName}\n${reply}`;
+  const ok = reply.startsWith('💨'); // 성공(집계표) 판정은 @이름 프리픽스 붙기 전 raw 기준
+  // 모든 답장(집계표·내기록·현황 포함) 첫 줄에 보낸 사람 @이름 을 붙인다(동시 다발 구분용, 실제 멘션 아님). senderName 은 회원매칭 실패해도 항상 있다.
+  if (reply && senderName) reply = `@${senderName}\n${reply}`;
   await db
     .prepare('UPDATE bot_commands SET member_id = ?, command = ?, logs = ?, reply = ? WHERE source_key = ?')
     .bind(ctx.memberId, ctx.command, JSON.stringify(ctx.logs), reply, key)
     .run();
-  await addLog(db, 'botCommand', { sender: senderName, command: ctx.command, message: msg, result: reply.startsWith('💨') ? 'ok' : reply, logIds: ctx.logs.map((l) => l.id) });
+  await addLog(db, 'botCommand', { sender: senderName, command: ctx.command, message: msg, result: ok ? 'ok' : reply, logIds: ctx.logs.map((l) => l.id) });
   return reply;
 }
 
@@ -156,8 +189,8 @@ async function run(db, ctx) {
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
     case 'register':
-      // word 는 항상 /운동인증 토큰이므로 words.join 이 인라인 운동(폼이면 register 가 form 으로 파싱 — body 무시)
-      return register(W, words.join(' '), buddyNames, form);
+      // 폼 전용: 운동종류·운동시간 라벨이 있어야 등록, 아니면 register 안에서 실패 안내. 버디는 운동버디 필드에서만
+      return register(W, form);
     case 'list': {
       const logs = await weekLogs(W, me.id);
       const body = logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join('\n') : '이번 주 기록이 없어요.';
@@ -204,30 +237,31 @@ function whenOf({ week, ctx }, text) {
   return { rest, multi: days.length > 0, dates: dates.map((d) => (time ? `${d} ${at(d)}:00` : d)) };
 }
 
-async function register(W, body, buddyNames, form) {
+async function register(W, form) {
   const { db, ctx, me, week } = W;
-  let whenText, workoutText;
+  // 폼 전용: 운동종류·운동시간 라벨(parseCertForm)과 운동일시가 모두 있어야 한다. 하나라도 없으면 고정 예시로 실패.
+  if (!form) fail(R.formGuide(W.bot));
+  const whenText = (form.when || '').trim();
+  if (!whenText) fail(R.formGuide(W.bot));
+  // 구조화 폼: 운동 1건 = 1회(종류가 여러 개여도). 종류 구분자(,»·/)를 + 로 바꿔 한 건으로 합친다(기록 종류는 처음 것)
+  const workoutText = `${form.type.replace(/\s*[,»·/]\s*/g, '+')} ${form.dur}`;
   const notes = [];
-  if (form) {
-    // 구조화 폼: 운동 1건 = 1회(종류가 여러 개여도). 종류 구분자(,»·/)를 + 로 바꿔 한 건으로 합친다(기록 종류는 처음 것)
-    whenText = form.when || '';
-    workoutText = `${form.type.replace(/\s*[,»·/]\s*/g, '+')} ${form.dur}`;
-  } else {
-    if (!parseCertification(clockTime(body).rest)) return R.help(W.bot); // "안녕" 처럼 운동 글이 아니면 사용법
-    whenText = body;
-    workoutText = null; // 아래에서 when.rest 로
-  }
 
+  // 운동버디: 필드 값의 각 이름(@ 유무 무관)을 회원 매칭. 인식된 버디만 함께 등록, 비회원은 본인 등록을 막지 않고 제외하고 노티한다
   const buddies = [];
-  for (const name of buddyNames) {
+  const unknownBuddies = [];
+  for (const raw of String(form.buddies || '').split(/[\s,·]+/)) {
+    const name = raw.replace(/^@/, '').trim();
+    if (!name || name === W.bot) continue;
     const m = W.match(name);
-    if (!m) fail(`${R.noMember} (@${name})`);
+    if (!m) { if (!unknownBuddies.includes(name)) unknownBuddies.push(name); continue; }
     if (m.id !== me.id && !buddies.includes(m)) buddies.push(m);
   }
+  if (unknownBuddies.length) notes.push(R.buddyExcluded(unknownBuddies));
 
   const when = whenOf(W, whenText);
-  if (form && form.when && !when.dates.length && !NOW_RE.test(String(whenText || ''))) notes.push(R.whenFailed); // 일시를 적었는데 못 읽으면 전송시각 사용 안내('지금' 류는 의도이므로 제외)
-  const parsed = parseWorkouts(workoutText ?? when.rest);
+  if (!when.dates.length && !NOW_RE.test(whenText)) fail(R.whenBad(W.bot)); // 일시를 적었는데 못 읽으면 실패('지금/방금' 류는 전송시각 의도이므로 유효)
+  const parsed = parseWorkouts(workoutText);
   if (parsed.error) fail(parseError(parsed, W.bot));
 
   // 기록 키: 멱등 키(roomId+chatLogId) + 함께한 회원 id, 여러 날의 날짜, ',' 로 나눈 둘째 부분부터 #i
