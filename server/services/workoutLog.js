@@ -83,9 +83,9 @@ const sameWorkout = (memberId, workoutDate, type) => `${memberId}|${String(worko
 
 /**
  * 카카오톡 대화에서 가져온(검수를 마친) 기록을 한 주에 넣는다. items: [{ memberId, workout_date, workout_type, duration_minutes, source_key }].
- * 건너뜀: 이미 들어간 source_key(같은 메시지), 같은 회원·같은 일시(분)·같은 종류가 이미 있는 것. 하루 여러 번 인증은 그대로 둔다.
+ * 건너뜀: 이미 들어간 source_key(같은 메시지), 같은 회원·같은 일시(분)·같은 종류가 이미 있는 것. 다른 시각이나 종류면 하루 여러 번도 각각 인정하고, 같은 시각·같은 종류는 한 번만 센다.
  * 넣은 회원마다 그 주 횟수를 기록 수로 다시 센다(슈퍼패스·메모는 그대로). 전부 한 batch(트랜잭션).
- * skipSameWorkout=true 면 "같은 회원·같은 분·같은 종류" 검사를 하지 않는다(봇: 멱등은 source_key(roomId+chatLogId)로만, 같은 날 같은 운동 두 번 허용).
+ * skipSameWorkout=true 면 "같은 회원·같은 분·같은 종류" 검사를 하지 않는다(멱등은 source_key(roomId+chatLogId)로만). 봇은 기본값 false 라 같은 시각·종류 중복을 막는다.
  */
 export async function importWorkoutLogs(db, year, month, weekNumber, items, { skipSameWorkout = false } = {}) {
   const week = await getWeek(db, year, month, weekNumber);

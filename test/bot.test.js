@@ -278,7 +278,7 @@ test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" �
   assert.deepEqual(logs(C).map((l) => l.workout_date), ['2026-12-16 09:00:00']);
 });
 
-test('중복: 재전송(같은 chatLogId)은 1번만·같은 답장, 취소 재전송은 1건만, 같은 분·같은 종류도 각각 등록', async () => {
+test('중복: 재전송(같은 chatLogId)은 1번만·같은 답장, 취소 재전송은 1건만, 같은 분·같은 종류 중복은 막음', async () => {
   const { send, logs, count } = setup();
   const t = at('2026-12-16 08:00:00');
   const first = await send(A, '헬스 70분', { at: t, chatLogId: 'cl-1' });
@@ -290,9 +290,31 @@ test('중복: 재전송(같은 chatLogId)은 1번만·같은 답장, 취소 재�
   await send(A, '취소', { at: at('2026-12-16 10:00:00'), now: at('2026-12-16 10:00:10'), chatLogId: 'cl-cancel' });
   assert.deepEqual(logs(A).map((l) => l.workout_type), ['헬스']);
 
-  // 다른 메시지(다른 chatLogId)면 같은 분·같은 종류여도 각각 등록(멱등은 chatLogId 로만)
-  assert.match(await send(A, '헬스 70분 !', { at: t + 20_000 }), /^💨/);
-  assert.equal(count(A), 2);
+  // 다른 메시지(다른 chatLogId)여도 같은 분·같은 종류면 중복으로 막고 안내한다
+  assert.match(await send(A, '헬스 70분 !', { at: t + 20_000 }), /이미 등록된 운동이에요/);
+  assert.equal(count(A), 1);
+});
+
+test('같은 운동 중복: 같은 시각·같은 종류 재전송은 안 셈(안내), 다른 시각/종류는 각각 인정', async () => {
+  const { send, count } = setup();
+  const form = (type, dur, when) => `운동인증\n- 운동종류: ${type}\n- 운동시간: ${dur}분\n- 운동일시: ${when}`;
+  const p = { at: at('2026-12-16 21:00:00') };
+
+  // 같은 시각(분)·같은 종류를 새 메시지로 두 번 → 두 번째는 중복, 카운트 그대로 + 안내
+  await send(A, form('헬스', 70, '20:40'), p);
+  assert.equal(count(A), 1);
+  assert.match(await send(A, form('헬스', 70, '20:40'), p), /이미 등록된 운동이에요/);
+  assert.equal(count(A), 1);
+
+  // 같은 시각이라도 종류가 다르면 각각 인정
+  await send(B, form('헬스', 70, '20:40'), p);
+  await send(B, form('요가', 60, '20:40'), p);
+  assert.equal(count(B), 2);
+
+  // 같은 종류라도 시각이 다르면 각각 인정
+  await send(C, form('헬스', 70, '20:00'), p);
+  await send(C, form('헬스', 70, '21:00'), p);
+  assert.equal(count(C), 2);
 });
 
 test('크래시로 reply NULL 로 남은 명령은 30초 뒤 재전송이 다시 실행한다', async () => {
