@@ -97,8 +97,10 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), lastTally 로 다�
   // 운동 인정 기준 미달은 표시만
   assert.match(line(await send(B, '러닝 20분'), B), /✅ \(러닝 30분 미만\)$/);
   assert.equal(count(B), 1);
-  // 모르는 말은 사용법
-  assert.match(await send(C, '안녕'), /^사용법: @인증봇 헬스 70분/);
+  // 모르는 말은 사용법(여러 줄 + 슬래시 명령)
+  const help = await send(C, '안녕');
+  assert.match(help, /^📋 인증봇 사용법\n/);
+  assert.ok(help.includes('\n') && help.includes('/운동인증') && help.includes('/내기록') && help.includes('/슈퍼패스'));
 });
 
 test('파싱: + 는 1회, , 는 각각, 구분 없는 여러 운동·횟수·모르는 종류는 실패, 시각·여러 날', async () => {
@@ -398,6 +400,92 @@ test('동시성: 서로 다른 회원 10명 동시 등록, 같은 회원 동시 
   const same = await Promise.all([send(B, '헬스 70분', { at: t, chatLogId: 'cl-same' }), send(B, '헬스 70분', { at: t, chatLogId: 'cl-same' })]);
   assert.equal(same.filter((r) => r?.startsWith('💨')).length, 1);
   assert.equal(count(B), 1);
+});
+
+test('실패/거부는 집계표 없이 사유만, 성공 등록은 집계표', async () => {
+  const { send, line } = setup();
+  const hasTally = (r) => [A, B, C].some((n) => line(r, n) !== undefined);
+
+  // 성공 등록 → 집계표 있음(회귀)
+  const ok = await send(A, '헬스 70분', { at: at('2026-12-16 07:10:05') });
+  assert.ok(hasTally(ok) && ok.startsWith('💨'));
+
+  // 같은 분·종류 중복 재인증 → 사유만, 집계표 없음
+  const dup = await send(A, '헬스 70분 !', { at: at('2026-12-16 07:10:40') });
+  assert.equal(dup, '⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)');
+  assert.ok(!hasTally(dup));
+
+  // 회원 못 찾음(하드 에러) → 사유만
+  const nom = await send('🍷나', '헬스 70분', { senderKey: 'kkey-x' });
+  assert.ok(!hasTally(nom) && /회원을 찾지 못했어요/.test(nom));
+
+  // 시간 없음 → 사유만
+  const noMin = await send(B, '헬스');
+  assert.ok(!hasTally(noMin) && /운동 시간을 찾지 못했어요/.test(noMin));
+});
+
+test('슬래시 커맨드: /내기록·/운동인증(폼)·/현황', async () => {
+  const { send, count, line } = setup();
+  await send(A, '헬스 70분', { at: at('2026-12-16 07:00:00') });
+  assert.equal(await send(A, '/내기록'), '1) 12/16 헬스 70분');
+
+  const reg = await send(B, '/운동인증\n- 운동종류: 요가\n- 운동시간: 60분', { at: at('2026-12-16 09:00:00') });
+  assert.equal(count(B), 1);
+  assert.match(line(reg, B), /✅/);
+
+  const st = await send(C, '/현황');
+  assert.equal(line(st, A), `${A} : 1`);
+
+  // register 명령어 토큰 + 인라인 운동(폼 아님): 토큰을 떼고 등록(B 는 앞서 폼으로 요가 1건 → 2건)
+  const inline1 = await send(B, '/운동인증 헬스 70분', { at: at('2026-12-16 10:00:00') });
+  assert.equal(count(B), 2);
+  assert.match(line(inline1, B), /✅/);
+  const inline2 = await send(C, '운동인증 요가 50분', { at: at('2026-12-16 11:00:00') });
+  assert.equal(count(C), 1);
+  assert.match(line(inline2, C), /✅/);
+});
+
+test('취소는 자기 것만: 본인 최근 1건 삭제, 타인 멘션은 거부', async () => {
+  const { send, logs, count } = setup();
+  await send(A, '헬스 70분', { at: at('2026-12-15 08:00:00') });
+  await send(A, '요가 50분', { at: at('2026-12-16 08:00:00') });
+
+  // 다른 회원 멘션한 취소 → 거부(아무것도 안 지움)
+  assert.equal(await send(A, `/인증취소 @${B}`), '⚠️ 본인 인증만 취소할 수 있어요. @인증봇 /인증취소');
+  assert.equal(count(A), 2);
+
+  // 자기 자신 멘션은 정상 진행
+  await send(A, `/인증취소 @${A}`); // created_at 최근 = 요가
+  assert.deepEqual(logs(A).map((l) => l.workout_type), ['헬스']);
+
+  // 멘션 없는 취소도 정상
+  await send(A, '/인증취소');
+  assert.equal(logs(A).length, 0);
+});
+
+test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같은 달 다른 주에 썼으면 거부', async () => {
+  const { app, ids, send, line } = setup();
+  const sp = (name, week = 3) => app.raw.prepare('SELECT super_pass FROM workout_records WHERE member_id = ? AND year = 2026 AND month = 12 AND week_number = ?').get(ids[name], week)?.super_pass;
+
+  // 0회면 거부
+  assert.equal(await send(A, '/슈퍼패스'), '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.');
+
+  // 1회 이상이면 사용 완료(super_pass=1, 🎫 집계표)
+  await send(A, '헬스 70분', { at: at('2026-12-16 07:00:00') });
+  const r = await send(A, '/슈퍼패스');
+  assert.equal(sp(A), 1);
+  assert.match(r, /🎫 슈퍼패스 사용 완료/);
+  assert.match(line(r, A), /🎫/);
+
+  // 멱등: 다시 써도 사용 완료
+  assert.match(await send(A, '/슈퍼패스'), /🎫 슈퍼패스 사용 완료/);
+  assert.equal(sp(A), 1);
+
+  // 같은 달 다른 주(2주차)에 이미 썼으면 거부
+  app.raw.prepare("INSERT INTO workout_records (id, member_id, year, month, week_number, count, super_pass, note, created_at, updated_at) VALUES ('sp-b2', ?, 2026, 12, 2, 1, 1, '', '', '')").run(ids[B]);
+  await send(B, '헬스 70분', { at: at('2026-12-16 08:00:00') });
+  assert.equal(await send(B, '/슈퍼패스'), '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).');
+  assert.equal(sp(B), 0); // 거부되어 week3 super_pass 는 그대로 0
 });
 
 test('속도 제한: 같은 사람 1분에 6번째는 reply null', async () => {
