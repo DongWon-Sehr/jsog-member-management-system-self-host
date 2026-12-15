@@ -192,7 +192,7 @@ async function run(db, ctx) {
     case 'list': {
       const logs = await weekLogs(W, me.id);
       const body = logs.length ? logs.map((l, i) => `${i + 1}) ${md(l.workout_date)} ${l.workout_type} ${l.duration_minutes}분`).join('\n') : '이번 주 기록이 없어요.';
-      return `${weekHeader(week)}\n${me.name} 님의 기록\n\n${body}`;
+      return `${weekHeader(week)}\n\n${body}`; // @발신자 프리픽스가 이미 붙으므로 "님의 기록" 줄은 뺀다(중복)
     }
     case 'cancel':
       // 타인 멘션 거부: 보낸 사람이 아닌 회원을 멘션하면 취소 불가(자기 멘션·멘션 없음은 정상)

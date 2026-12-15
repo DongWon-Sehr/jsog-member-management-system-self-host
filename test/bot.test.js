@@ -424,7 +424,7 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
   app.raw.prepare("INSERT INTO workout_records (id, member_id, year, month, week_number, count, super_pass, note, created_at, updated_at) VALUES ('r1', ?, 2026, 12, 3, 1, 0, '관리자 메모', '', '')").run(ids[A]);
   await reg(B, '헬스', '70분');
   await reg(A, '헬스', '70분');
-  assert.equal(await send(A, '/내역'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/14 수영 40분\n2) 12/16 헬스 70분`);
+  assert.equal(await send(A, '/내역'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n1) 12/14 수영 40분\n2) 12/16 헬스 70분`);
   assert.equal(await send(A, '/인증수정 3 요가 60분'), `@${A}\n⚠️ 3번 기록이 없어요. @인증봇 /내기록 으로 확인해 주세요.`);
 
   await send(A, '/인증수정 1 어제 요가 60분');
@@ -508,7 +508,7 @@ test('실패/거부는 집계표 없이 사유만, 성공 등록은 집계표', 
 test('슬래시 커맨드: /내기록(주차 헤더 + 이름 + 줄바꿈 목록)·/운동인증(폼 전용)·/현황', async () => {
   const { send, count, line } = setup();
   await send(A, '/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 07:00:00') });
-  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n1) 12/16 헬스 70분`);
+  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n1) 12/16 헬스 70분`);
 
   const reg1 = await send(B, '/운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 60분', { at: at('2026-12-16 09:00:00') });
   assert.equal(count(B), 1);
@@ -528,7 +528,7 @@ test('슬래시 커맨드: /내기록(주차 헤더 + 이름 + 줄바꿈 목록)
 
 test('/내기록: 기록이 없으면 주차 헤더 + 이름 + "이번 주 기록이 없어요."', async () => {
   const { send } = setup();
-  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n${A} 님의 기록\n\n이번 주 기록이 없어요.`);
+  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n이번 주 기록이 없어요.`);
 });
 
 test('취소는 자기 것만: 본인 최근 1건 삭제, 타인 멘션은 거부', async () => {
