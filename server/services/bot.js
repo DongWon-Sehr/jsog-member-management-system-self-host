@@ -20,6 +20,9 @@ const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 const weekHeader = (week) => `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
 
+// 운동인증 폼 양식(라벨·순서·예시값) — R.help 안내와 R.formGuide 실패 예시가 같은 문자열을 쓴다.
+const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분', '- 운동종류: 헬스', '- 운동시간: 70분', '- 운동버디: @민수'];
+
 const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
@@ -43,21 +46,16 @@ const R = {
   help: (bot) =>
     [
       '📋 인증봇 사용법 (명령은 / 로 시작해요)',
-      `• 운동 인증: @${bot} /운동인증 (다음 줄에 운동일시/운동종류/운동시간 라벨)`,
+      '',
+      '[운동 인증] 아래 양식을 복사해 보내세요',
+      ...formLines(bot),
+      '',
       `• 내 기록: @${bot} /내기록`,
       `• 인증 취소: @${bot} /인증취소 (내 최근 인증 1건)`,
       `• 슈퍼패스: @${bot} /슈퍼패스`,
     ].join('\n'),
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
-  formGuide: (bot) =>
-    [
-      '⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:',
-      `@${bot} /운동인증`,
-      '- 운동일시: 8시40분',
-      '- 운동종류: 헬스',
-      '- 운동시간: 70분',
-      '- 운동버디: @민수',
-    ].join('\n'),
+  formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
   whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
 };
 

@@ -91,7 +91,16 @@ test('봇 자신이 보낸 메시지는 멘션·슬래시 명령이어도 통째
 
 test('슬래시 필수: 슬래시 없는 태그/폼/인라인·모르는 명령은 전부 unknown(안내), 등록 안 됨', async () => {
   const { send, count } = setup();
-  const hasList = (r) => /^@[^\n]+\n❓ 알 수 없는 명령이에요\.\n/.test(r) && r.includes('/운동인증') && r.includes('/내기록') && r.includes('/인증취소') && r.includes('/슈퍼패스');
+  const hasList = (r) =>
+    /^@[^\n]+\n❓ 알 수 없는 명령이에요\.\n/.test(r) &&
+    r.includes('/운동인증') &&
+    r.includes('/내기록') &&
+    r.includes('/인증취소') &&
+    r.includes('/슈퍼패스') &&
+    // 복붙용 폼 양식 라벨 4줄이 그대로 노출된다
+    r.includes('- 운동일시:') &&
+    r.includes('- 운동종류:') &&
+    r.includes('- 운동시간:');
 
   // 슬래시 없는 인라인 → unknown(등록 안 됨)
   assert.ok(hasList(await send(A, '헬스 70분', { at: at('2026-12-16 09:00:00') })));
