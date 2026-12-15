@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dateHint, memberMatcher, multiDayHints, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
+import { clockTime, dateHint, memberMatcher, multiDayHints, parseCertification, parseChat } from '../src/composables/kakaoChat.js';
 
 const members = [
   { id: 'jw', name: '😾민수' },
@@ -45,6 +45,25 @@ test('운동 글 파싱: 종류·분, 잡담은 아님', () => {
   assert.deepEqual(parseCertification('필라테스'), { type: '필라테스', minutes: null, doubt: '' });
   assert.equal(parseCertification('오늘 날씨 좋네요'), null);
   assert.equal(parseCertification('환급 계좌 알려주세요'), null);
+});
+
+test('clockTime: 콜론·한글 시각, 수식어 12→24, 맨 시각은 ambiguous, 운동 시간(헬스2시)은 제외', () => {
+  const t = (text) => ({ time: clockTime(text).time, ambiguous: clockTime(text).ambiguous });
+  assert.deepEqual(t('20:40'), { time: '20:40', ambiguous: false }); // 콜론은 모호하지 않음
+  assert.deepEqual(t('8시40분'), { time: '08:40', ambiguous: true }); // 맨 시각 baseAM + 모호
+  assert.deepEqual(t('8시 40분'), { time: '08:40', ambiguous: true });
+  assert.deepEqual(t('8시'), { time: '08:00', ambiguous: true });
+  assert.deepEqual(t('8시반'), { time: '08:30', ambiguous: true });
+  assert.deepEqual(t('오후 8시40분'), { time: '20:40', ambiguous: false }); // 수식어 우선
+  assert.deepEqual(t('저녁 7시'), { time: '19:00', ambiguous: false });
+  assert.deepEqual(t('아침 8시'), { time: '08:00', ambiguous: false });
+  assert.deepEqual(t('오전 12시'), { time: '00:00', ambiguous: false });
+  assert.deepEqual(t('오후 12시'), { time: '12:00', ambiguous: false });
+  assert.deepEqual(t('낮 2시'), { time: '14:00', ambiguous: false });
+  assert.deepEqual(t('15시'), { time: '15:00', ambiguous: false }); // 24시간제는 모호하지 않음
+  assert.equal(clockTime('헬스2시').time, ''); // 운동 시간(2시간)은 시각이 아님
+  assert.equal(clockTime('요가 1.5시간').time, '');
+  assert.equal(clockTime('8시40분 헬스').rest, '헬스'); // 시각은 rest 에서 제거
 });
 
 test('날짜 표현: 어제·그제·요일·M/D·오전(시간만 모름), 주 밖이면 무시', () => {

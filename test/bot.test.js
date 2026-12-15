@@ -163,6 +163,40 @@ test('구조화 인증 폼 운동일시 "지금/방금전": 전송시각으로 �
   assert.equal(count(C), 1);
 });
 
+test('한글 시각: 맨 시각은 가까운 과거, 오전/오후 수식어는 그대로, 콜론 회귀', async () => {
+  const { send, logs } = setup();
+  const form = (type, dur, when) => `운동인증\n- 운동종류: ${type}\n- 운동시간: ${dur}분\n- 운동일시: ${when}`;
+  const dateOf = (name, type) => logs(name).find((l) => l.workout_type === type).workout_date;
+
+  // 맨 "8시40분": 22:35 전송이면 가까운 과거 20:40, 09:00 전송이면 08:40
+  const r1 = await send(A, form('헬스', 70, '8시40분'), { at: at('2026-12-16 22:35:00') });
+  assert.equal(dateOf(A, '헬스'), '2026-12-16 20:40:00');
+  assert.doesNotMatch(r1, /일시 해석 실패/);
+  await send(B, form('요가', 50, '8시 40분'), { at: at('2026-12-16 09:00:00') });
+  assert.equal(dateOf(B, '요가'), '2026-12-16 08:40:00');
+
+  // 수식어 우선(posted 무관): 오후 8시40분=20:40, 저녁 7시=19:00, 아침 8시=08:00
+  await send(C, form('수영', 60, '오후 8시40분'), { at: at('2026-12-16 21:00:00') });
+  assert.equal(dateOf(C, '수영'), '2026-12-16 20:40:00');
+  await send(A, form('러닝', 40, '저녁 7시'), { at: at('2026-12-16 23:00:00') });
+  assert.equal(dateOf(A, '러닝'), '2026-12-16 19:00:00');
+  await send(B, form('수영', 45, '아침 8시'), { at: at('2026-12-16 12:00:00') });
+  assert.equal(dateOf(B, '수영'), '2026-12-16 08:00:00');
+
+  // "8시반": 20:50 전송이면 가까운 과거 20:30
+  await send(C, form('등산', 30, '8시반'), { at: at('2026-12-16 20:50:00') });
+  assert.equal(dateOf(C, '등산'), '2026-12-16 20:30:00');
+
+  // 콜론 "20:40" 회귀: 그대로
+  await send(A, form('등산', 50, '20:40'), { at: at('2026-12-16 21:30:00') });
+  assert.equal(dateOf(A, '등산'), '2026-12-16 20:40:00');
+
+  // 수식어 없고 못 읽는 말은 기존대로 전송시각 + 경고
+  const r2 = await send(B, form('헬스', 70, '어쩌구'), { at: at('2026-12-16 11:00:00') });
+  assert.match(r2, /일시 해석 실패/);
+  assert.equal(dateOf(B, '헬스'), '2026-12-16 11:00:00');
+});
+
 test('식별: senderKey 매핑 우선(닉네임 바뀌어도), 정확한 닉네임만', async () => {
   const { app, ids, send, count } = setup();
   await send(A, '헬스 70분', { senderKey: 'kkey-A' });

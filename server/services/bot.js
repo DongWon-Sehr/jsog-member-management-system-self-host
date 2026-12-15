@@ -152,19 +152,28 @@ async function run(db, ctx) {
   }
 }
 
+/** 모호한 맨 시각(오전/오후 없는 1~12시): baseAM(그대로)·altPM((h+12)%24) 중 posted 이하이면서 가장 가까운 과거. 둘 다 미래면 baseAM. */
+function nearestPast(date, time, posted) {
+  const altH = (Number(time.slice(0, 2)) + 12) % 24;
+  const alt = `${String(altH).padStart(2, '0')}${time.slice(2)}`;
+  const past = [time, alt].filter((t) => `${date} ${t}:00` <= posted).sort();
+  return past.length ? past[past.length - 1] : time;
+}
+
 /** 날짜·시각 표현 → { rest, multi, dates: ['YYYY-MM-DD[ HH:mm:ss]'] }. 표현이 없으면 dates 는 빈 배열. 주 밖이면 실패 답장. */
 function whenOf({ week, ctx }, text) {
-  const { time, rest } = clockTime(text);
+  const { time, rest, ambiguous } = clockTime(text);
   const postedDate = ctx.posted.slice(0, 10);
   const days = multiDayHints(rest, postedDate, week).map((d) => d.date); // 요일은 이번 주 안으로 고정
   const hint = days.length ? null : dateHint(rest, postedDate, ANY_WEEK);
   const dates = days.length ? days : hint ? [hint.date] : time ? [postedDate] : [];
+  const at = (d) => (ambiguous ? nearestPast(d, time, ctx.posted) : time); // 모호한 시각은 날짜별로 가까운 과거
   for (const d of dates) {
     if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
     if (d < week.start_date || d > postedDate) fail(R.range(week));
-    if (time && `${d} ${time}:00` > ctx.posted) fail(R.range(week)); // 오늘의 미래 시각 거부
+    if (time && `${d} ${at(d)}:00` > ctx.posted) fail(R.range(week)); // 오늘의 미래 시각 거부
   }
-  return { rest, multi: days.length > 0, dates: dates.map((d) => (time ? `${d} ${time}:00` : d)) };
+  return { rest, multi: days.length > 0, dates: dates.map((d) => (time ? `${d} ${at(d)}:00` : d)) };
 }
 
 async function register(W, body, buddyNames, form) {
