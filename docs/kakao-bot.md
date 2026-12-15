@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.2  
-**최근작성일:** 2026.12.15 19:35:37  
+**버전:** Draft 0.3  
+**최근작성일:** 2026.12.15 22:14:04  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -22,8 +22,8 @@
 회원: [사진] + "@인증봇 헬스 70분"
         │ (카톡 알림: text, chatLogId, threadId, sender_person.key, 방 chat_id …)
         ▼
-봇 앱: 방 chat_id == BOT_ROOM && (본문 "[Mention]" 또는 "@BOT_NAME") → 아니면 무시
-        │ POST /api/bot/command   Authorization: Bearer <BOT_TOKEN>
+봇 앱: 방 chat_id == KAKAO_CHAT_ID && (본문 "[Mention]" 또는 "@JSOG_BOT_NAME") → 아니면 무시
+        │ POST /api/bot/command   Authorization: Bearer <JSOG_BOT_TOKEN>
         │ { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }
         ▼
 서버: 토큰·방(chat_id) 검사 → bot_commands 자리 잡기(같은 chatLogId 재전송이면 저장된 답장 반환)
@@ -36,7 +36,7 @@
 
 ## 2. 명령과 문법
 
-모두 **한 줄** 이고, 맨 앞에 `@{BOT_NAME}`(봇 계정의 방 닉네임)을 쓴다. 멘션을 뗀 나머지를 해석한다. 대상은 **보낸 사람 본인, 이번 주** 기록뿐이다(함께 운동 예외는 2-2).
+모두 **한 줄** 이고, 맨 앞에 `@{JSOG_BOT_NAME}`(봇 계정의 방 닉네임)을 쓴다. 멘션을 뗀 나머지를 해석한다. 대상은 **보낸 사람 본인, 이번 주** 기록뿐이다(함께 운동 예외는 2-2).
 
 | 명령 | 예 | 동작 | 답장 |
 | --- | --- | --- | --- |
@@ -180,7 +180,7 @@
 ### 5-1. `POST /api/bot/command`
 
 - `/api/rpc` 와 분리한다. 쿠키·같은 출처 검사(`assertSameOrigin`) 대신 **Bearer 토큰** 으로 인증한다. `server/app.js` 의 `route()` 에서 `handleAuth` 앞에 둔다.
-- `BOT_TOKEN` 이 비어 있으면 기능이 꺼진다: 이 경로는 다른 없는 경로와 같은 `404 Not Found`(text) 다.
+- `JSOG_BOT_TOKEN` 이 비어 있으면 기능이 꺼진다: 이 경로는 다른 없는 경로와 같은 `404 Not Found`(text) 다.
 - 토큰 비교는 상수 시간으로 한다(`node:crypto` `timingSafeEqual`, 길이가 다르면 바로 거부).
 - 본문 한도는 8 KiB(`/api/rpc` 의 1 MiB 를 쓰지 않는다). 본문을 다 읽기 전에 `Content-Length` 로 먼저 막는다.
 
@@ -188,7 +188,7 @@
 
 ```http
 POST /api/bot/command
-Authorization: Bearer <BOT_TOKEN>
+Authorization: Bearer <JSOG_BOT_TOKEN>
 Content-Type: application/json
 
 {
@@ -204,12 +204,12 @@ Content-Type: application/json
 
 | 필드 | 형식 | 설명 |
 | --- | --- | --- |
-| `roomId` | 문자열, 필수 | 방 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자). 큰 정수라 문자열. `BOT_ROOM` 과 다르면 무시 |
+| `roomId` | 문자열, 필수 | 방 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자). 큰 정수라 문자열. `KAKAO_CHAT_ID` 과 다르면 무시 |
 | `chatLogId` | 문자열/숫자, 필수 | 메시지 ID. `(roomId, chatLogId)` 가 멱등 키 — 같은 값 재전송은 한 번만 |
 | `threadId` | 숫자, 선택 | 스레드 첫 메시지 ID(일반 메시지는 0). **서버는 쓰지 않는다**(봇 앱의 답장 위치용) |
 | `senderKey` | 문자열, 필수 | 보낸 사람 고유값 `sender_person.key`(64자 16진수). 식별·속도 제한(3-2) |
 | `senderName` | 문자열, 필수 | 보낸 사람 방 닉네임 |
-| `text` | 문자열, 필수 | 알림 본문. `[Reply in thread] `·`[Mention] ` 접두어를 떼고, `[Mention]` 접두어나 `@{BOT_NAME}` 이 없으면 무시 |
+| `text` | 문자열, 필수 | 알림 본문. `[Reply in thread] `·`[Mention] ` 접두어를 떼고, `[Mention]` 접두어나 `@{JSOG_BOT_NAME}` 이 없으면 무시 |
 | `postedAt` | 숫자(epoch ms), 필수 | 알림의 메시지 시각. 3-1 의 보정 규칙 |
 
 응답(`Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`):
@@ -220,7 +220,7 @@ Content-Type: application/json
 | 200 | `{ "reply": null }` | 무시(다른 방, 멘션 없음, 속도 제한). 봇 앱은 답장하지 않음 |
 | 400 | `{ "error": "…" }` | JSON 아님, 필수 필드 없음·형식 틀림 |
 | 401 | `{ "error": "unauthorized" }` | 토큰 없음·틀림 |
-| 404 | `Not Found`(text) | `BOT_TOKEN` 미설정(기능 꺼짐) |
+| 404 | `Not Found`(text) | `JSOG_BOT_TOKEN` 미설정(기능 꺼짐) |
 | 413 | `{ "error": "Payload too large" }` | 8 KiB 초과 |
 | 500 | `Internal Server Error`(text) | 예상하지 못한 오류(라우터 공통 처리). 자리 잡은 `bot_commands` 행은 지워 재전송이 다시 실행되게 한다 |
 
@@ -244,7 +244,7 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender_key, created_at
 
 -- senderKey ↔ 회원 매핑(방 단위). 처음 정확한 닉네임으로 매칭하면 저장하고, 그 뒤로는 senderKey 로 식별.
 CREATE TABLE bot_senders (
-  room TEXT NOT NULL,                    -- chat_id(BOT_ROOM)
+  room TEXT NOT NULL,                    -- chat_id(KAKAO_CHAT_ID)
   sender_key TEXT NOT NULL,
   member_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -260,11 +260,11 @@ CREATE TABLE bot_senders (
 
 | 이름 | 종류 | 설명 |
 | --- | --- | --- |
-| `BOT_TOKEN` | 시크릿 | 봇 앱과 서버가 나눠 가진 토큰. `openssl rand -base64 32`. **비어 있으면 기능 꺼짐** |
-| `BOT_ROOM` | 변수 | 대상 단톡방의 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자) |
-| `BOT_NAME` | 변수 | 봇 계정의 방 닉네임(멘션 이름, `@` 뺀 것). 예) `인증봇` |
+| `JSOG_BOT_TOKEN` | 시크릿 | 봇 앱과 서버가 나눠 가진 토큰. `openssl rand -base64 32`. **비어 있으면 기능 꺼짐** |
+| `KAKAO_CHAT_ID` | 변수 | 대상 단톡방의 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자) |
+| `JSOG_BOT_NAME` | 변수 | 봇 계정의 방 닉네임(멘션 이름, `@` 뺀 것). 예) `인증봇` |
 
-- `server/env.js` 의 `loadEnv` 에 `bot: { token, room, name }` 으로 읽는다. 셋 다 선택값이라 `errors` 에 넣지 않는다(없으면 기능만 꺼짐). `BOT_TOKEN` 이 있는데 `BOT_ROOM`·`BOT_NAME` 이 비었으면 꺼진 것으로 본다.
+- `server/env.js` 의 `loadEnv` 에 `bot: { token, room, name }` 으로 읽는다. 셋 다 선택값이라 `errors` 에 넣지 않는다(없으면 기능만 꺼짐). `JSOG_BOT_TOKEN` 이 있는데 `KAKAO_CHAT_ID`·`JSOG_BOT_NAME` 이 비었으면 꺼진 것으로 본다.
 - 운영은 GitHub environment `prod` 에 두고, `.github/workflows/deploy.yml` 의 "Sync Pages secrets" 단계(`APP_ORIGIN` 과 같은 방식)에 셋을 더해 Pages 시크릿으로 동기화한다.
 
 ## 6. 서버 구현
@@ -292,7 +292,7 @@ CREATE TABLE bot_senders (
 | `migrations/0004_bot_commands.sql` | 5-2 (`bot_commands` + `bot_senders`) |
 | `server/services/bot.js` | 접두어·멘션 판별, `senderKey`→회원 식별·매핑 저장, 명령 해석(한 줄 + 구조화 폼 2-0), 본인·이번 주 제한, 서비스 호출, 집계표·답장 문장 |
 | `server/app.js` | `POST /api/bot/command` 경로(5-1, 새 payload) |
-| `server/env.js` | `BOT_TOKEN`·`BOT_ROOM`(chat_id)·`BOT_NAME` |
+| `server/env.js` | `JSOG_BOT_TOKEN`·`KAKAO_CHAT_ID`(chat_id)·`JSOG_BOT_NAME` |
 | `server/services/workout.js`·`workoutLog.js` | `updateWorkoutCount` 가 기록 있으면 COUNT 재계산(슈퍼패스 토글이 봇 횟수 안 덮게), `batchSaveWorkoutLogs` 가 `note=null` 이면 메모 유지, `importWorkoutLogs` 에 `skipSameWorkout` |
 | `src/composables/kakaoChat.js` | `HH:mm` 시각 읽기, 멘션 떼기, 구조화 폼 파서 `parseCertForm`, **여러 운동 분리**, `memberMatcher(members, false)` 정확 매칭, `multiDayHints` 를 주에 고정, 봇 답장(`isBotReply`) 가져오기 제외, `isPhoto` 에 `2 photos` 추가 |
 | `.github/workflows/deploy.yml` | Pages 시크릿 동기화에 `BOT_*` 추가 |
@@ -343,7 +343,7 @@ CREATE TABLE bot_senders (
 
 ## 8. 테스트 (`test/bot.test.js`, `node:test` + `test/d1.js` D1 대역)
 
-- 인증·입력: `BOT_TOKEN` 없음 → 404, 토큰 틀림 → 401, 다른 방 / 멘션 없음 → `reply: null`, 잘못된 JSON → 400.
+- 인증·입력: `JSOG_BOT_TOKEN` 없음 → 404, 토큰 틀림 → 401, 다른 방 / 멘션 없음 → `reply: null`, 잘못된 JSON → 400.
 - 파싱: `웨이트+트레드밀 90분` → 1건(헬스), `요가 60분, 러닝 30분` → 2건, `클밍 2시간 춤 3시간` → 실패 답장, `12/14 07:30 헬스 70분` → 그 시각, `목금 헬스 50분` → 2건, 모르는 종류 → 실패.
 - 함께 운동: `@A @B 헬스 70분` → 3명 각 1건 / 이후 B 가 `헬스 70분` 을 따로 올리면 등록 안 됨 / 보낸 사람이 `취소` → 그 명령으로 만든 3건 삭제 / B 의 `취소` → B 기록만 / 못 찾은 멘션 → 아무것도 등록 안 됨.
 - 주·마감: 일요일 23:59:59 메시지 → 그 주 / 월요일 00:00:00 의 "어제" → 마감 답장 / 지난주 날짜 거부 / 미래 날짜 거부 / 휴식주 / 주차 미등록 / `postedAt` 이 5분 넘게 과거 → 서버 시각.
@@ -374,7 +374,7 @@ CREATE TABLE bot_senders (
 
 | 위험 | 대응 |
 | --- | --- |
-| 봇 계정 정지(봇이 방에 주 30건 안팎 글을 씀) | 멘션에만 답장, 링크·홍보 문구 없음, 속도 제한. 정지되면 `BOT_TOKEN` 을 비워 끄고 집계표 복붙 + CSV 가져오기로 되돌린다 |
+| 봇 계정 정지(봇이 방에 주 30건 안팎 글을 씀) | 멘션에만 답장, 링크·홍보 문구 없음, 속도 제한. 정지되면 `JSOG_BOT_TOKEN` 을 비워 끄고 집계표 복붙 + CSV 가져오기로 되돌린다 |
 | 닉네임 사칭 후 취소·수정 | 이번 주 기록만, 모든 결과가 방에 공개 답장, 감사 로그. 보낸 사람은 `senderKey` 로 식별한다(3-2) |
 | 봇 폰·앱 멈춤, 알림 누락 | 답장이 없으니 회원이 바로 알고 다시 보낸다(서버가 중복을 막음). 주 마감 CSV 대조 |
 | 마감 직전 늦게 도착 | 메시지 시각(`postTime`) 기준(3-1) |
