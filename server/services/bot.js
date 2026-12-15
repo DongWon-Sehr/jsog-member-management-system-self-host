@@ -14,6 +14,8 @@ const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인
 const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status' };
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
+const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
+
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 
@@ -187,7 +189,7 @@ async function register(W, body, buddyNames, form) {
   }
 
   const when = whenOf(W, whenText);
-  if (form && form.when && !when.dates.length) notes.push(R.whenFailed); // 일시를 적었는데 못 읽으면 전송시각 사용 안내
+  if (form && form.when && !when.dates.length && !NOW_RE.test(String(whenText || ''))) notes.push(R.whenFailed); // 일시를 적었는데 못 읽으면 전송시각 사용 안내('지금' 류는 의도이므로 제외)
   const parsed = parseWorkouts(workoutText ?? when.rest);
   if (parsed.error) fail(parseError(parsed, W.bot));
 

@@ -145,6 +145,24 @@ test('구조화 인증 폼: 종류 여러 개여도 1회(처음 종류), 같이�
   assert.deepEqual(logs(C).map((l) => [l.workout_type, l.workout_date]), [['요가', '2026-12-16 10:00:00']]);
 });
 
+test('구조화 인증 폼 운동일시 "지금/방금전": 전송시각으로 등록, 날짜 못 읽음 경고 없음', async () => {
+  const { send, logs, count } = setup();
+  const r1 = await send(A, '운동인증\n- 운동종류: 헬스\n- 운동시간: 70분\n- 운동일시: 지금', { at: at('2026-12-16 09:15:00') });
+  assert.equal(count(A), 1);
+  assert.deepEqual(logs(A).map((l) => [l.workout_type, l.workout_date]), [['헬스', '2026-12-16 09:15:00']]);
+  assert.doesNotMatch(r1, /일시 해석 실패/);
+
+  const r2 = await send(B, '운동인증\n- 운동종류: 요가\n- 운동시간: 50분\n- 운동일시: 방금전', { at: at('2026-12-16 10:30:00') });
+  assert.equal(count(B), 1);
+  assert.deepEqual(logs(B).map((l) => [l.workout_type, l.workout_date]), [['요가', '2026-12-16 10:30:00']]);
+  assert.doesNotMatch(r2, /일시 해석 실패/);
+
+  // 회귀: 의미없는 일시는 기존대로 경고
+  const r3 = await send(C, '운동인증\n- 운동종류: 헬스\n- 운동시간: 70분\n- 운동일시: 어쩌구', { at: at('2026-12-16 11:00:00') });
+  assert.match(r3, /일시 해석 실패/);
+  assert.equal(count(C), 1);
+});
+
 test('식별: senderKey 매핑 우선(닉네임 바뀌어도), 정확한 닉네임만', async () => {
   const { app, ids, send, count } = setup();
   await send(A, '헬스 70분', { senderKey: 'kkey-A' });
