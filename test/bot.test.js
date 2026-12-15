@@ -6,9 +6,9 @@ import { nowKst } from '../server/util.js';
 import { lastTally, memberMatcher, sha256 } from '../src/composables/kakaoChat.js';
 import { addMember, addWeek, makeApp } from './helpers.js';
 
-// BOT_ROOM 은 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽 숫자).
+// KAKAO_CHAT_ID 는 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽 숫자).
 const BOT = { token: 'bot-token-0123456789abcdef', room: '18502213383191164', name: '인증봇' };
-const BINDINGS = { BOT_TOKEN: BOT.token, BOT_ROOM: BOT.room, BOT_NAME: BOT.name };
+const BINDINGS = { JSOG_BOT_TOKEN: BOT.token, KAKAO_CHAT_ID: BOT.room, JSOG_BOT_NAME: BOT.name };
 const at = (kst) => Date.parse(`${kst.replace(' ', 'T')}+09:00`);
 const A = '🐶회원가';
 const B = '🍷회원나';
@@ -55,7 +55,7 @@ function setup() {
 const post = (app, body, headers = {}) =>
   app.request('/api/bot/command', { method: 'POST', headers: { authorization: `Bearer ${BOT.token}`, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
-test('경로: BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 400·413, 다른 방·멘션 없음은 reply null', async () => {
+test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 400·413, 다른 방·멘션 없음은 reply null', async () => {
   const off = makeApp();
   assert.equal((await post(off, {})).status, 404);
 

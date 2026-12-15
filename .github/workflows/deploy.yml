@@ -71,14 +71,14 @@ jobs:
           APP_SECRET: ${{ secrets.APP_SECRET }}
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_CLIENT_SECRET: ${{ secrets.KAKAO_CLIENT_SECRET }}
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          BOT_ROOM: ${{ vars.BOT_ROOM }}
-          BOT_NAME: ${{ vars.BOT_NAME }}
+          JSOG_BOT_TOKEN: ${{ secrets.JSOG_BOT_TOKEN }}
+          KAKAO_CHAT_ID: ${{ vars.KAKAO_CHAT_ID }}
+          JSOG_BOT_NAME: ${{ vars.JSOG_BOT_NAME }}
         run: |
           file="$RUNNER_TEMP/pages-secrets.json"
           trap 'rm -f "$file"' EXIT
           jq -n '{APP_ORIGIN: env.APP_ORIGIN, APP_SECRET: env.APP_SECRET, KAKAO_REST_API_KEY: env.KAKAO_REST_API_KEY,
-                  KAKAO_CLIENT_SECRET: env.KAKAO_CLIENT_SECRET, BOT_TOKEN: env.BOT_TOKEN, BOT_ROOM: env.BOT_ROOM, BOT_NAME: env.BOT_NAME}' > "$file"
+                  KAKAO_CLIENT_SECRET: env.KAKAO_CLIENT_SECRET, JSOG_BOT_TOKEN: env.JSOG_BOT_TOKEN, KAKAO_CHAT_ID: env.KAKAO_CHAT_ID, JSOG_BOT_NAME: env.JSOG_BOT_NAME}' > "$file"
           npx wrangler pages secret bulk "$file" --project-name "$CF_PAGES_PROJECT"
 
       - name: Deploy to Cloudflare Pages

@@ -36,7 +36,7 @@ async function handleRpc(app, request, name) {
   return json(200, await executeApi(app.db, name, args, user));
 }
 
-/** 인증봇(docs/kakao-bot.md 5-1). 쿠키·같은 출처 대신 Bearer BOT_TOKEN. */
+/** 인증봇(docs/kakao-bot.md 5-1). 쿠키·같은 출처 대신 Bearer JSOG_BOT_TOKEN. */
 async function handleBot(app, request) {
   if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
   // 한도는 본문을 다 읽기 전에 Content-Length 로 먼저 막는다
