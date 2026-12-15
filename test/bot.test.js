@@ -131,7 +131,7 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), 접두어 붙은 �
   const reply = await reg(A, '헬스', '70분', { at: at('2026-12-16 07:10:05') });
   assert.equal(count(A), 1);
   assert.deepEqual(app.raw.prepare('SELECT workout_date, workout_type, duration_minutes FROM workout_logs WHERE member_id = ?').all(ids[A]).map((l) => [l.workout_date, l.workout_type, l.duration_minutes]), [['2026-12-16 07:10:05', '헬스', 70]]);
-  assert.ok(reply.startsWith(`@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n- 인증:`));
+  assert.ok(reply.startsWith(`@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n`)); // 헤더 다음 빈 줄 → 회원 줄(명령 안내 푸터 제거)
   assert.equal(line(reply, A), `${A} : 1 ✅`);
   assert.equal(line(reply, B), `${B} :`);
   const members = [A, B, C].map((name) => ({ id: ids[name], name }));
@@ -446,7 +446,7 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
   app.raw.prepare("INSERT INTO workout_records (id, member_id, year, month, week_number, count, super_pass, note, created_at, updated_at) VALUES ('r1', ?, 2026, 12, 3, 1, 0, '관리자 메모', '', '')").run(ids[A]);
   await reg(B, '헬스', '70분');
   await reg(A, '헬스', '70분');
-  assert.equal(await send(A, '/내역'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n1) 12/14 수영 40분\n2) 12/16 헬스 70분`);
+  assert.equal(await send(A, '/내역'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n1) 12/14(월) 06:00 수영 0시간 40분\n2) 12/16(수) 12:02 헬스 1시간 10분`);
   assert.equal(await send(A, '/인증수정 3 요가 60분'), `@${A}\n⚠️ 3번 기록이 없어요. @인증봇 /내기록 으로 확인해 주세요.`);
 
   await send(A, '/인증수정 1 어제 요가 60분');
@@ -530,7 +530,7 @@ test('실패/거부는 집계표 없이 사유만, 성공 등록은 집계표', 
 test('슬래시 커맨드: /내기록(주차 헤더 + 이름 + 줄바꿈 목록)·/운동인증(폼 전용)·/현황', async () => {
   const { send, count, line } = setup();
   await send(A, '/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 07:00:00') });
-  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n1) 12/16 헬스 70분`);
+  assert.equal(await send(A, '/내기록'), `@${A}\n💨 2026년 12-3 주차 (12/14-12/20)\n\n1) 12/16(수) 07:00 헬스 1시간 10분`); // 날짜(요일) 운동시각 종류 H시간 M분
 
   const reg1 = await send(B, '/운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 60분', { at: at('2026-12-16 09:00:00') });
   assert.equal(count(B), 1);
