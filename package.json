@@ -1,12 +1,13 @@
 {
   "name": "jsog-member-management-system-self-host",
-  "version": "2.4.11",
+  "version": "2.4.12",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "build": "vite build",
     "dev": "npm run build && wrangler d1 migrations apply jsog --local && wrangler pages dev --port 3400",
     "test": "node --test test/*.test.js",
