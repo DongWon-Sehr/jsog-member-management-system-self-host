@@ -462,11 +462,11 @@ test('권한: 번호는 본인 기록만, 관리자 기록도 취소, 메모 유
   const rec = () => app.raw.prepare('SELECT note, super_pass FROM workout_records WHERE member_id = ? AND week_number = 3').get(ids[A]);
   assert.equal(rec().note, '관리자 메모');
 
-  // 슈퍼패스를 쓴 주의 마지막 기록은 못 지운다
+  // 슈퍼패스를 쓴 주의 마지막 기록은 슈퍼패스를 함께 해제하며 취소된다(인증취소 전용)
   app.raw.prepare('UPDATE workout_records SET super_pass = 1 WHERE member_id = ?').run(ids[A]);
-  assert.match(await send(A, '/인증취소'), /슈퍼패스 정책 위반|멤버는 12-3주차 운동 기록이 없습니다/);
-  assert.equal(logs(A).length, 1);
-  assert.deepEqual({ ...rec() }, { note: '관리자 메모', super_pass: 1 });
+  assert.match(await send(A, '/인증취소'), /슈퍼패스도 함께 해제하고 인증을 취소했어요/);
+  assert.equal(logs(A).length, 0);
+  assert.deepEqual({ ...rec() }, { note: '관리자 메모', super_pass: 0 });
 });
 
 test('관리자 슈퍼패스 토글이 봇이 올린 횟수를 낡은 값으로 덮지 않는다(COUNT 재계산)', async () => {
@@ -485,6 +485,41 @@ test('운동버디 취소: 한 명이라도 슈퍼패스 규칙에 걸리면 아
   app.raw.prepare('UPDATE workout_records SET super_pass = 1 WHERE member_id = ?').run(ids[B]);
   assert.match(await send(A, '/인증취소'), /멤버는 12-3주차 운동 기록이 없습니다/);
   assert.deepEqual([count(A), count(B)], [1, 1]);
+});
+
+test('인증취소: 슈퍼패스 주 마지막 1건이면 슈퍼패스 해제 후 삭제 + 안내', async () => {
+  const { app, ids, send, reg, logs } = setup();
+  const sp = () => app.raw.prepare('SELECT super_pass FROM workout_records WHERE member_id = ? AND week_number = 3').get(ids[A])?.super_pass;
+  await reg(A, '헬스', '70분');
+  app.raw.prepare('UPDATE workout_records SET super_pass = 1 WHERE member_id = ?').run(ids[A]);
+  const r = await send(A, '/인증취소');
+  assert.match(r, /슈퍼패스도 함께 해제하고 인증을 취소했어요/);
+  assert.equal(logs(A).length, 0);
+  assert.equal(sp(), 0);
+});
+
+test('인증취소: 슈퍼패스 주라도 기록이 2건 이상이면 1건 취소해도 슈퍼패스 유지', async () => {
+  const { app, ids, send, reg, logs } = setup();
+  const sp = () => app.raw.prepare('SELECT super_pass FROM workout_records WHERE member_id = ? AND week_number = 3').get(ids[A])?.super_pass;
+  await reg(A, '헬스', '70분', { at: at('2026-12-16 08:00:00') });
+  await reg(A, '요가', '50분', { at: at('2026-12-17 08:00:00') });
+  app.raw.prepare('UPDATE workout_records SET super_pass = 1 WHERE member_id = ?').run(ids[A]);
+  const r = await send(A, '/인증취소'); // 최근 1건만 취소, 1건 남음
+  assert.doesNotMatch(r, /슈퍼패스도 함께 해제/);
+  assert.equal(logs(A).length, 1);
+  assert.equal(sp(), 1);
+});
+
+test('집계표: super_pass=1 회원은 모든 집계 경로에 (슈퍼패스) 를 1번만 표시', async () => {
+  const { send, reg, line } = setup();
+  await reg(A, '헬스', '70분'); // A 1회
+  await send(A, '/슈퍼패스'); // A super_pass=1
+  await reg(B, '요가', '50분'); // B 는 일반 등록
+  const r = await send(B, '/현황'); // 일반 집계(status)
+  assert.match(line(r, A), /\(슈퍼패스\)/);
+  assert.doesNotMatch(line(r, B), /\(슈퍼패스\)/);
+  const sp = await send(A, '/슈퍼패스'); // 슈퍼패스 응답에도 중복 안 붙음
+  assert.equal((line(sp, A).match(/\(슈퍼패스\)/g) || []).length, 1);
 });
 
 test('동시성: 서로 다른 회원 10명 동시 등록, 같은 회원 동시 2건, 같은 명령 동시 2건', async () => {
