@@ -7,7 +7,7 @@ import { lastTally, memberMatcher, sha256 } from '../src/composables/kakaoChat.j
 import { addMember, addWeek, makeApp } from './helpers.js';
 
 // KAKAO_CHAT_ID 는 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽 숫자).
-const BOT = { token: 'bot-token-0123456789abcdef', room: '18502213383191164', name: '인증봇' };
+const BOT = { token: 'bot-token-0123456789abcdef', room: '11111111111111111', name: '인증봇' };
 const BINDINGS = { JSOG_BOT_TOKEN: BOT.token, KAKAO_CHAT_ID: BOT.room, JSOG_BOT_NAME: BOT.name };
 const at = (kst) => Date.parse(`${kst.replace(' ', 'T')}+09:00`);
 const A = '🐶회원가';

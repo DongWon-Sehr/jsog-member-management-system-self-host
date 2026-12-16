@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.15  
-**최근작성일:** 2026.12.16 11:24:45  
+**버전:** Draft 0.16  
+**최근작성일:** 2026.12.16 13:37:32  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -243,7 +243,7 @@ Authorization: Bearer <JSOG_BOT_TOKEN>
 Content-Type: application/json
 
 {
-  "roomId": "18502213383191164",
+  "roomId": "11111111111111111",
   "chatLogId": "2948571234567",
   "threadId": 0,
   "senderKey": "a1b2…(64자 16진수)",
