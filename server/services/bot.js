@@ -46,6 +46,7 @@ const R = {
   cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
   superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
+  superPassReleased: 'ℹ️ 슈퍼패스도 함께 해제하고 인증을 취소했어요.',
   help: (bot) =>
     [
       '📋 인증봇 사용법 (명령은 / 로 시작해요)',
@@ -359,8 +360,10 @@ async function pickLog(W, n) {
 /**
  * 회원별 수정·삭제를 batchSaveWorkoutLogs 로(메모·슈퍼패스는 null = 유지, 낡은 값 덮어쓰기 방지). changes: Map(memberId → { updates, deletes }).
  * 슈퍼패스 규칙은 모든 회원을 먼저 검사해 하나라도 걸리면 아무것도 바꾸지 않는다.
+ * releaseSuperPassFor=memberId(인증취소 전용): 그 회원 본인의 기록이 삭제로 0이 되면 차단 대신 super_pass 를 해제하고 진행(타인 몫은 기존 보호 유지). 해제했으면 그 회원 id 를 돌려준다.
  */
-async function saveLogs({ db, week }, changes) {
+async function saveLogs({ db, week }, changes, { releaseSuperPassFor = null } = {}) {
+  const released = new Set();
   for (const [memberId, { deletes }] of changes) {
     const rec = await db.prepare('SELECT super_pass FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?').bind(memberId, week.year, week.month, week.week_number).first();
     if (rec?.super_pass === 1 && deletes.length) {
@@ -368,12 +371,19 @@ async function saveLogs({ db, week }, changes) {
         .prepare('SELECT COUNT(*) AS n FROM workout_logs WHERE member_id = ? AND substr(workout_date, 1, 10) BETWEEN ? AND ? AND id NOT IN (SELECT value FROM json_each(?))')
         .bind(memberId, week.start_date, week.end_date, JSON.stringify(deletes))
         .first();
-      await assertSuperPassAvailable(db, memberId, week.year, week.month, week.week_number, left.n);
+      if (releaseSuperPassFor === memberId && left.n < 1) {
+        // 인증취소로 그 주 마지막 기록까지 지우면 슈퍼패스를 함께 해제한다(이후 batchSaveWorkoutLogs 가 super_pass=0 을 읽어 그대로 둠)
+        await db.prepare('UPDATE workout_records SET super_pass = 0 WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?').bind(memberId, week.year, week.month, week.week_number).run();
+        released.add(memberId);
+      } else {
+        await assertSuperPassAvailable(db, memberId, week.year, week.month, week.week_number, left.n);
+      }
     }
   }
   for (const [memberId, { updates, deletes }] of changes) {
     await batchSaveWorkoutLogs(db, memberId, week.year, week.month, week.week_number, [], updates, deletes, null, null);
   }
+  return released;
 }
 
 async function cancel(W, n) {
@@ -409,8 +419,9 @@ async function cancel(W, n) {
     if (!changes.has(l.member_id)) changes.set(l.member_id, { updates: [], deletes: [] });
     changes.get(l.member_id).deletes.push(l.id);
   }
-  await saveLogs(W, changes);
-  return tally(W, new Map([...changes.keys()].map((id) => [id, ' ✅'])));
+  const released = await saveLogs(W, changes, { releaseSuperPassFor: me.id });
+  const notes = released.size ? [R.superPassReleased] : [];
+  return tally(W, new Map([...changes.keys()].map((id) => [id, ' ✅'])), notes);
 }
 
 async function edit(W, n, body, buddyNames) {
@@ -442,12 +453,14 @@ async function superpass(W) {
     if (m.includes('이미')) fail(R.superPassUsed);
     fail(m.replace(/^\[슈퍼패스 정책 위반\]\s*/, ''));
   }
-  return tally(W, new Map([[me.id, ' (슈퍼패스)']]), []);
+  return tally(W); // (슈퍼패스) 마커는 tally 가 record.super_pass 로 단일 처리
 }
 
 /** 집계표(4-1): 회원들이 복붙하던 양식 그대로라 lastTally 가 읽는다. notes 는 첫 줄 아래에 붙인다. */
 async function tally({ db, bot, week, members }, marks = new Map(), notes = []) {
-  const counts = new Map((await getRecordsByWeek(db, week.year, week.month, week.week_number)).map((r) => [r.member_id, r.count]));
+  const records = await getRecordsByWeek(db, week.year, week.month, week.week_number);
+  const counts = new Map(records.map((r) => [r.member_id, r.count]));
+  const superPassed = new Set(records.filter((r) => r.super_pass).map((r) => r.member_id)); // 그 주 슈퍼패스 보유 회원
   // 화면 useStore.membersOfWeek 와 같은 기준: 그 주 end_date 까지 가입한 활성 회원
   const joined = (m) => {
     const d = toDateString(m.joined_at || m.created_at);
@@ -457,6 +470,6 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
     weekHeader(week),
     ...notes,
     '',
-    ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}`),
+    ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}${superPassed.has(m.id) ? ' (슈퍼패스)' : ''}`),
   ].join('\n');
 }
