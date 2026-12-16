@@ -16,6 +16,8 @@ npm run seed            # 시트 CSV(seed/) → 로컬 D1 (첫 1회)
 npm run smoke           # 실제 런타임 스모크(임시 D1)
 ```
 
+클론 후 `npm ci`(또는 `npm install`) 하면 `prepare` 가 `.githooks` 를 자동 적용한다(수동: `git config core.hooksPath .githooks`). `main` 직접 커밋·푸시를 훅이 막는다(긴급 우회: `--no-verify`).
+
 `main` 머지가 곧 운영 배포다(GitHub Actions). 카카오 앱 설정·시딩·배포는 [운영 가이드](docs/operations.md)를 본다.
 
 ## 구조

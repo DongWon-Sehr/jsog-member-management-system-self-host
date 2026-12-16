@@ -1,0 +1,6 @@
+#!/bin/sh
+branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+if [ "$branch" = "main" ]; then
+  echo "✋ main 에 직접 커밋 금지. 브랜치를 만들어 PR 로 올리세요. (긴급 우회: git commit --no-verify)" >&2
+  exit 1
+fi
