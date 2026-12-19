@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.18  
-**최근작성일:** 2026.12.19 12:32:27  
+**버전:** Draft 0.19  
+**최근작성일:** 2026.12.19 12:45:48  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -24,7 +24,7 @@
 회원: [사진] + "@인증봇 /운동인증⏎- 운동일시: 지금⏎- 운동종류: 헬스⏎- 운동시간: 70분"
         │ (카톡 알림: text, chatLogId, threadId, sender_person.key, 방 chat_id …)
         ▼
-봇 앱: 방 chat_id == KAKAO_CHAT_ID && (본문 "[Mention]" 또는 "@JSOG_BOT_NAME") → 아니면 무시
+봇 앱: 방 chat_id == 앱에서 고른 대상 방 && (본문 "[Mention]" 또는 "@JSOG_BOT_NAME") → 아니면 무시
         │ POST /api/bot/command   Authorization: Bearer <JSOG_BOT_TOKEN>
         │ { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }
         ▼
@@ -255,7 +255,7 @@ Content-Type: application/json
 
 | 필드 | 형식 | 설명 |
 | --- | --- | --- |
-| `roomId` | 문자열, 필수 | 방 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자). 큰 정수라 문자열. `KAKAO_CHAT_ID` 과 다르면 무시 |
+| `roomId` | 문자열, 필수 | 방 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자). 큰 정수라 문자열. 서버는 방을 거르지 않는다(대상 방은 봇 앱이 고르고, 앱은 대상 방이 비면 아무것도 안 보냄) |
 | `chatLogId` | 문자열/숫자, 필수 | 메시지 ID. `(roomId, chatLogId)` 가 멱등 키 — 같은 값 재전송은 한 번만 |
 | `threadId` | 숫자, 선택 | 스레드 첫 메시지 ID(일반 메시지는 0). **서버는 쓰지 않는다**(봇 앱의 답장 위치용) |
 | `senderKey` | 문자열, 필수 | 보낸 사람 고유값 `sender_person.key`(64자 16진수). 식별·속도 제한(3-2) |
@@ -268,7 +268,7 @@ Content-Type: application/json
 | 상태 | 본문 | 경우 |
 | --- | --- | --- |
 | 200 | `{ "reply": "…" }` | 처리함(성공·실패 안내 모두). 봇 앱은 그대로 답장 |
-| 200 | `{ "reply": null }` | 무시(다른 방, 멘션 없음). 봇 앱은 답장하지 않음. 속도 제한 초과는 ⏳ 안내 답장(3-5) |
+| 200 | `{ "reply": null }` | 무시(멘션 없음·봇 자신). 봇 앱은 답장하지 않음. 속도 제한 초과는 ⏳ 안내 답장(3-5) |
 | 400 | `{ "error": "…" }` | JSON 아님, 필수 필드 없음·형식 틀림 |
 | 401 | `{ "error": "unauthorized" }` | 토큰 없음·틀림 |
 | 404 | `Not Found`(text) | `JSOG_BOT_TOKEN` 미설정(기능 꺼짐) |
@@ -295,7 +295,7 @@ CREATE INDEX bot_commands_sender_created ON bot_commands (sender_key, created_at
 
 -- senderKey ↔ 회원 매핑(방 단위). 처음 정확한 닉네임으로 매칭하면 저장하고, 그 뒤로는 senderKey 로 식별.
 CREATE TABLE bot_senders (
-  room TEXT NOT NULL,                    -- chat_id(KAKAO_CHAT_ID)
+  room TEXT NOT NULL,                    -- chat_id
   sender_key TEXT NOT NULL,
   member_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
@@ -312,11 +312,10 @@ CREATE TABLE bot_senders (
 | 이름 | 종류 | 설명 |
 | --- | --- | --- |
 | `JSOG_BOT_TOKEN` | 시크릿 | 봇 앱과 서버가 나눠 가진 토큰. `openssl rand -base64 32`. **비어 있으면 기능 꺼짐** |
-| `KAKAO_CHAT_ID` | 변수 | 대상 단톡방의 `chat_id`(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자) |
 | `JSOG_BOT_NAME` | 변수 | 봇 계정의 방 닉네임(멘션 이름, `@` 뺀 것). 예) `인증봇` |
 
-- `server/env.js` 의 `loadEnv` 에 `bot: { token, room, name }` 으로 읽는다. 셋 다 선택값이라 `errors` 에 넣지 않는다(없으면 기능만 꺼짐). `JSOG_BOT_TOKEN` 이 있는데 `KAKAO_CHAT_ID`·`JSOG_BOT_NAME` 이 비었으면 꺼진 것으로 본다.
-- 운영은 GitHub environment `prod` 에 두고, `.github/workflows/deploy.yml` 의 "Sync Pages secrets" 단계(`APP_ORIGIN` 과 같은 방식)에 셋을 더해 Pages 시크릿으로 동기화한다.
+- `server/env.js` 의 `loadEnv` 에 `bot: { token, name }` 으로 읽는다. 둘 다 선택값이라 `errors` 에 넣지 않는다(없으면 기능만 꺼짐). `JSOG_BOT_TOKEN` 이 있는데 `JSOG_BOT_NAME` 이 비었으면 꺼진 것으로 본다. 예전 `KAKAO_CHAT_ID`(서버 방 필터)는 2.6.0 에서 없앴다: 대상 방은 봇 앱 한 곳에서 고른다.
+- 운영은 GitHub environment `prod` 에 두고, `.github/workflows/deploy.yml` 의 "Sync Pages secrets" 단계(`APP_ORIGIN` 과 같은 방식)에 둘을 더해 Pages 시크릿으로 동기화한다.
 
 ## 6. 서버 구현
 
@@ -343,7 +342,7 @@ CREATE TABLE bot_senders (
 | `migrations/0004_bot_commands.sql` | 5-2 (`bot_commands` + `bot_senders`) |
 | `server/services/bot.js` | 접두어·멘션 판별, `senderKey`→회원 식별·매핑 저장, 명령 해석, 구조화 폼 전용 등록(필수값 강제·운동버디)·폼 파서 `parseCertForm`(봇 전용이라 이 파일로 옮김), 본인·이번 주 제한, 서비스 호출, 집계표·**모든 답장 @발신자 프리픽스** |
 | `server/app.js` | `POST /api/bot/command` 경로(5-1, 새 payload) |
-| `server/env.js` | `JSOG_BOT_TOKEN`·`KAKAO_CHAT_ID`(chat_id)·`JSOG_BOT_NAME` |
+| `server/env.js` | `JSOG_BOT_TOKEN`·`JSOG_BOT_NAME` |
 | `server/services/workout.js`·`workoutLog.js` | `updateWorkoutCount` 가 기록 있으면 COUNT 재계산(슈퍼패스 토글이 봇 횟수 안 덮게), `batchSaveWorkoutLogs` 가 `note=null` 이면 메모 유지, `importWorkoutLogs` 에 `skipSameWorkout` |
 | `src/composables/kakaoChat.js` | `HH:mm` 시각 읽기, 멘션 떼기, **여러 운동 분리**, `memberMatcher(members, false)` 정확 매칭, `multiDayHints` 를 주에 고정, 봇 답장(`isBotReply`) 가져오기 제외, `isPhoto` 에 `2 photos` 추가, `lastTally` 는 `@발신자` 접두어가 붙어도 "주차" 줄부터 읽음 |
 | `.github/workflows/deploy.yml` | Pages 시크릿 동기화에 `BOT_*` 추가 |
@@ -397,7 +396,7 @@ CREATE TABLE bot_senders (
 
 ## 8. 테스트 (`test/bot.test.js`, `node:test` + `test/d1.js` D1 대역)
 
-- 인증·입력: `JSOG_BOT_TOKEN` 없음 → 404, 토큰 틀림 → 401, 다른 방 / 멘션 없음 → `reply: null`, 잘못된 JSON → 400.
+- 인증·입력: `JSOG_BOT_TOKEN` 없음 → 404, 토큰 틀림 → 401, 멘션 없음 → `reply: null`(방은 거르지 않음), 잘못된 JSON → 400.
 - 파싱: `웨이트+트레드밀 90분` → 1건(헬스), `요가 60분, 러닝 30분` → 2건, `클밍 2시간 춤 3시간` → 실패 답장, `12/14 07:30 헬스 70분` → 그 시각, `목금 헬스 50분` → 2건, 모르는 종류 → 실패.
 - 함께 운동: `@A @B 헬스 70분` → 3명 각 1건 / 이후 B 가 `헬스 70분` 을 따로 올리면 등록 안 됨 / 보낸 사람이 `취소` → 그 명령으로 만든 3건 삭제 / B 의 `취소` → B 기록만 / 못 찾은 멘션 → 아무것도 등록 안 됨.
 - 주·마감: 일요일 23:59:59 메시지 → 그 주 / 월요일 00:00:00 의 "어제" → 마감 답장 / 지난주 날짜 거부 / 미래 날짜 거부 / 휴식주 / 주차 미등록 / `postedAt` 이 5분 넘게 과거 → 서버 시각.
