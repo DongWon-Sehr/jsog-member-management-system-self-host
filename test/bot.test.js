@@ -573,6 +573,9 @@ test('슬래시 커맨드: /내기록(주차 헤더 + 이름 + 줄바꿈 목록)
 
   const st = await send(C, '/현황');
   assert.equal(line(st, A), `${A} : 1`);
+  const st2 = await send(C, '/인증현황', { at: at('2026-12-16 09:30:00') }); // /현황 별칭: 같은 집계, ✅ 없음
+  assert.equal(line(st2, A), `${A} : 1`);
+  assert.doesNotMatch(st2, /✅/);
 
   // /운동인증 + 인라인 운동(폼 아님) → 더 이상 등록 안 됨, formGuide
   const inline1 = await send(B, '/운동인증 헬스 70분', { at: at('2026-12-16 10:00:00') });

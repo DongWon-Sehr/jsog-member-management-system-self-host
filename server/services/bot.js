@@ -11,7 +11,7 @@ import { nowKst, num, rows, toDateString } from '../util.js';
 const RATE_LIMIT = 10; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
-const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
+const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 인증현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
@@ -56,6 +56,7 @@ const R = {
       '',
       `• 내 기록: @${bot} /내기록`,
       `• 인증 취소: @${bot} /인증취소 (내 최근 인증 1건)`,
+      `• 인증 현황: @${bot} /인증현황 (이번 주 집계)`,
       `• 슈퍼패스: @${bot} /슈퍼패스`,
     ].join('\n'),
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
