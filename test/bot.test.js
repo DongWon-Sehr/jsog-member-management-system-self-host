@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { botCommand } from '../server/services/bot.js';
+import { botCommand, botNotice } from '../server/services/bot.js';
 import { updateWorkoutCount } from '../server/services/workout.js';
 import { batchSaveWorkoutLogs } from '../server/services/workoutLog.js';
 import { nowKst } from '../server/util.js';
@@ -694,4 +694,25 @@ test('걸음인증 버디: @이름 은 같은 걸음수·여행지로 함께 등
   assert.match(r, /@없는사람 는 회원이 아니라 제외했어요/);
   assert.deepEqual([logs(B)[0].steps, logs(B)[0].place, logs(B)[0].workout_date], [22500, '오사카', '2026-12-15 23:59:00']);
   assert.equal(count(C), 1);
+});
+
+test('배치 안내 /api/bot/notice: 월 0시 최종 집계(지난주, 휴식주 null)·월 5시 새 주 안내(운동주/휴식주)·주차 없음 null', async () => {
+  const { app, reg, line } = setup();
+  await reg(A, '헬스', '70분');
+  const end = await botNotice(app.db, 'weekEnd', at('2026-12-21 00:00:00'));
+  assert.ok(end.startsWith('💨 2026년 12-3 주차 (12/14-12/20)\n🏁'));
+  assert.equal(line(end, A), `${A} : 1`);
+  assert.equal(await botNotice(app.db, 'weekEnd', at('2026-12-28 00:00:00')), null); // 끝난 주가 휴식주
+  assert.match(await botNotice(app.db, 'weekStart', at('2026-12-14 05:00:00')), /^📣 12-3 주차 운동기간이 시작됩니다 \(12\/14-12\/20\)/);
+  assert.match(await botNotice(app.db, 'weekStart', at('2026-12-13 21:00:00')), /^📣 12-3 주차/); // 일요일 밤에 미리 보내도 다음 주
+  assert.ok((await botNotice(app.db, 'weekStart', at('2026-12-21 05:00:00'))).startsWith('💤 이번 주는 휴식주간입니다.'));
+  assert.equal(await botNotice(app.db, 'weekStart', at('2027-01-04 05:00:00')), null);
+
+  const get = (q, auth = `Bearer ${BOT.token}`) => app.request(`/api/bot/notice${q}`, { headers: { authorization: auth } });
+  assert.equal((await get('?kind=weekEnd', 'Bearer wrong')).status, 401);
+  assert.equal((await get('?kind=nope')).status, 400);
+  const res = await get('?kind=weekStart');
+  assert.equal(res.status, 200);
+  assert.ok('reply' in (await res.json()));
+  assert.equal((await makeApp().request('/api/bot/notice?kind=weekEnd')).status, 404); // 토큰 없으면 꺼짐
 });
