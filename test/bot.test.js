@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { botCommand } from '../server/services/bot.js';
 import { updateWorkoutCount } from '../server/services/workout.js';
+import { batchSaveWorkoutLogs } from '../server/services/workoutLog.js';
 import { nowKst } from '../server/util.js';
 import { lastTally, memberMatcher, sha256 } from '../src/composables/kakaoChat.js';
 import { addMember, addWeek, makeApp } from './helpers.js';
@@ -644,4 +645,53 @@ test('속도 제한: 같은 사람 1분에 11번째는 안내 답장', async () 
   for (let i = 0; i < 11; i++) replies.push(await send(A, '/현황', { at: t + i * 1000 }));
   assert.ok(replies.slice(0, 10).every((r) => r?.includes('💨')));
   assert.match(replies[10], /@.*\n⏳ 잠깐 사이 요청이 많아요/s);
+});
+
+test('걸음인증: 콤마 무관·2만보 이상·여행지 필수·지난 날짜는 23:59·그날의 유일한 기록·/내기록 표시', async () => {
+  const { app, ids, send, reg, logs, count, line } = setup();
+  const t = at('2026-12-16 21:00:00');
+  assert.match(await send(A, '/걸음인증', { at: t }), /형식: @인증봇 \/걸음인증 \[걸음수\] \[여행지\]/);
+  assert.match(await send(A, '/걸음인증 23000', { at: t }), /형식/); // 여행지 없음
+  assert.match(await send(A, '/걸음인증 15,000 제주', { at: t }), /2만보 이상만 인정돼요. \(입력: 15,000보\)/);
+  assert.equal(count(A), 0);
+
+  const ok = await send(A, '/걸음인증 23,000 제주 애월', { at: t });
+  assert.match(line(ok, A), /: 1 ✅/);
+  assert.match(ok, /✈️ 제주 애월 23,000보 \(12\/16 걸음수 인증\)/);
+  const [l] = logs(A);
+  assert.deepEqual([l.workout_type, l.duration_minutes, l.steps, l.place, l.workout_date], ['걸음수', 0, 23000, '제주 애월', '2026-12-16 21:00:00']);
+
+  // 걸음수 인증한 날은 다른 운동 인증 불가
+  assert.match(await reg(A, '헬스', '70분', { at: at('2026-12-16 22:00:00') }), /12\/16 은 걸음수 인증을 한 날이라/);
+  assert.equal(count(A), 1);
+  assert.match(await send(A, '/내기록', { at: at('2026-12-16 22:10:00') }), /1\) 12\/16\(수\) ✈️ 제주 애월 걸음수 23,000보/);
+
+  // 콤마 없이 + 어제 → 그날 23:59
+  await send(B, '/걸음인증 21000보 부산 어제', { at: t });
+  assert.equal(logs(B)[0].workout_date, '2026-12-15 23:59:00');
+  assert.equal(count(B), 1);
+
+  // 운동이 먼저 있는 날은 걸음수 인증 불가
+  await reg(C, '헬스', '70분', { at: at('2026-12-16 07:00:00') });
+  assert.match(await send(C, '/걸음인증 25000 강릉', { at: t }), /12\/16 은 이미 운동 인증이 있어요/);
+  assert.equal(count(C), 1);
+
+  // 관리 화면 저장(batchSaveWorkoutLogs)도 같은 규칙: 걸음수 날에 일반 기록 추가 거부, 2만 미만 거부
+  await assert.rejects(batchSaveWorkoutLogs(app.db, ids[A], 2026, 12, 3, [{ workout_date: '2026-12-16 08:00', workout_type: '요가', duration_minutes: 60 }], [], []), /걸음수 인증을 한 날/);
+  await assert.rejects(batchSaveWorkoutLogs(app.db, ids[C], 2026, 12, 3, [{ workout_date: '2026-12-17 23:59', steps: '19,999', place: '속초' }], [], []), /2만보 이상만/);
+  // 걸음수 기록을 지우고 일반 기록으로 바꾸는 건 한 번에 된다
+  await batchSaveWorkoutLogs(app.db, ids[A], 2026, 12, 3, [{ workout_date: '2026-12-16 08:00', workout_type: '요가', duration_minutes: 60 }], [], [l.id]);
+  assert.deepEqual(logs(A).map((x) => [x.workout_type, x.steps]), [['요가', null]]);
+});
+
+test('걸음인증 버디: @이름 은 같은 걸음수·여행지로 함께 등록, 그날 기록 있는 버디·비회원은 제외', async () => {
+  const { send, reg, logs, count, line } = setup();
+  await reg(C, '헬스', '70분', { at: at('2026-12-15 07:00:00') }); // C 는 12/15 에 이미 운동
+  const r = await send(A, `/걸음인증 22,500 오사카 어제 @${B} @${C} @없는사람`, { at: at('2026-12-16 10:00:00') });
+  assert.match(line(r, A), /: 1 ✅/);
+  assert.match(line(r, B), /: 1 ✅/);
+  assert.match(r, new RegExp(`${C}님은 12/15 에 이미 기록이 있어 제외했어요`));
+  assert.match(r, /@없는사람 는 회원이 아니라 제외했어요/);
+  assert.deepEqual([logs(B)[0].steps, logs(B)[0].place, logs(B)[0].workout_date], [22500, '오사카', '2026-12-15 23:59:00']);
+  assert.equal(count(C), 1);
 });

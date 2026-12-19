@@ -71,6 +71,12 @@
                   <i class="ph-bold ph-plus-circle text-indigo-500"></i>
                   새 운동 기록 추가
                 </h4>
+                <!-- 인증 종류: 일반 / 여행지 걸음수(2만보 이상, 그날의 유일한 기록) -->
+                <div class="flex gap-2 mb-3">
+                  <button v-for="k in [['normal', '일반 인증'], ['steps', '✈️ 여행지 걸음수']]" :key="k[0]" type="button" @click="newKind = k[0]"
+                    class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all"
+                    :class="newKind === k[0] ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">{{ k[1] }}</button>
+                </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
                   <div class="flex flex-col">
                     <label class="text-xs font-bold text-gray-500 mb-1">날짜</label>
@@ -82,14 +88,22 @@
                     <label class="text-xs font-bold text-gray-500 mb-1">시간</label>
                     <TimeInput v-model="newTime" />
                   </div>
-                  <div class="flex flex-col">
+                  <div v-if="newKind === 'normal'" class="flex flex-col">
                     <label class="text-xs font-bold text-gray-500 mb-1">운동 종류</label>
                     <input v-model="newType" type="text" placeholder="런닝, 필라테스 등" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
                   </div>
+                  <div v-else class="flex flex-col">
+                    <label class="text-xs font-bold text-gray-500 mb-1">여행지</label>
+                    <input v-model="newPlace" type="text" placeholder="제주, 오사카 등" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
+                  </div>
                   <div class="flex items-end gap-2">
-                    <div class="flex flex-col flex-1">
+                    <div v-if="newKind === 'normal'" class="flex flex-col flex-1">
                       <label class="text-xs font-bold text-gray-500 mb-1">운동 시간 (분)</label>
                       <input v-model="newDuration" type="number" min="1" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
+                    </div>
+                    <div v-else class="flex flex-col flex-1">
+                      <label class="text-xs font-bold text-gray-500 mb-1">걸음수 (2만보 이상)</label>
+                      <input v-model="newSteps" type="text" inputmode="numeric" placeholder="23,000" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
                     </div>
                     <button @click="addLogLocal" class="p-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all flex-shrink-0 shadow-sm h-[38px]">
                       <i class="ph-bold ph-plus"></i>
@@ -175,8 +189,20 @@
                       </div>
                     </div>
 
+                    <!-- 여행지 걸음수 기록: 종류·운동시간 대신 여행지·걸음수 -->
+                    <div v-if="log.steps != null" class="grid grid-cols-2 gap-2 sm:contents">
+                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
+                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">✈️ 여행지</label>
+                        <input type="text" v-model="log.place" @change="markAsModified(log)" placeholder="✈️ 여행지" class="w-full bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all sm:bg-transparent sm:border-none sm:text-[11px] sm:rounded sm:p-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200 truncate " />
+                      </div>
+                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
+                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">걸음수</label>
+                        <input type="text" inputmode="numeric" v-model="log.steps" @change="markAsModified(log)" placeholder="걸음수" class="w-full bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all sm:bg-transparent sm:border-none sm:text-[11px] sm:rounded sm:p-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200 truncate " />
+                      </div>
+                    </div>
+
                     <!-- Type & Duration Group -->
-                    <div class="grid grid-cols-2 gap-2 sm:contents">
+                    <div v-else class="grid grid-cols-2 gap-2 sm:contents">
                       <!-- Workout Type -->
                       <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
                         <label class="text-[10px] font-bold text-gray-400 sm:hidden">운동 종류</label>
@@ -267,6 +293,11 @@ const newDate = ref('');
 const newTime = ref('00:00');
 const newType = ref('');
 const newDuration = ref(30);
+const newKind = ref('normal'); // 'normal' | 'steps'(여행지 걸음수)
+const newSteps = ref('');
+const newPlace = ref('');
+// 서버(workoutLog.stepsOf·MIN_STEPS)와 같은 규칙: 콤마·'보' 무시, 2만보 이상
+const stepsNum = (v) => Number(String(v ?? '').replace(/[,\s]|보$/g, '')) || 0;
 
 const memberName = computed(() => memberMap.value[props.memberId]?.name || '회원');
 
@@ -487,6 +518,11 @@ const close = () => {
 
 const addLogLocal = () => {
   if (!newDate.value || !newTime.value) return;
+  const isSteps = newKind.value === 'steps';
+  if (isSteps && (stepsNum(newSteps.value) < 20000 || !newPlace.value.trim())) {
+    alert({ title: '확인', message: '여행지 걸음수 인증은 여행지와 2만보 이상의 걸음수가 필요합니다.', isDanger: true });
+    return;
+  }
   const tempId = 'new-' + Date.now();
 
   localLogs.value.unshift({
@@ -495,8 +531,10 @@ const addLogLocal = () => {
     workout_date: `${newDate.value} ${newTime.value}`,
     local_date: newDate.value,
     local_time: newTime.value,
-    workout_type: newType.value,
-    duration_minutes: Number(newDuration.value),
+    workout_type: isSteps ? '걸음수' : newType.value,
+    duration_minutes: isSteps ? 0 : Number(newDuration.value),
+    steps: isSteps ? stepsNum(newSteps.value) : null,
+    place: isSteps ? newPlace.value.trim() : null,
     isNew: true,
     isModified: false
   });
@@ -537,13 +575,17 @@ const saveBatch = () => {
   const logsToAdd = logsToAddLocal.map(l => ({
     workout_date: l.workout_date,
     workout_type: l.workout_type,
-    duration_minutes: l.duration_minutes
+    duration_minutes: l.duration_minutes,
+    steps: l.steps ?? null,
+    place: l.place ?? null
   }));
   const logsToUpdate = localLogs.value.filter(l => l.isModified).map(l => ({
     id: l.id,
     workout_date: l.workout_date,
     workout_type: l.workout_type,
-    duration_minutes: l.duration_minutes
+    duration_minutes: l.duration_minutes,
+    steps: l.steps ?? null,
+    place: l.place ?? null
   }));
   const idsToDelete = deletedIds.value;
   const weeklyNote = localWeeklyNote.value;
@@ -561,6 +603,8 @@ const saveBatch = () => {
       workout_date: l.workout_date,
       workout_type: l.workout_type,
       duration_minutes: l.duration_minutes,
+      steps: l.steps ?? null,
+      place: l.place ?? null,
       created_at: timestamp
     });
   });

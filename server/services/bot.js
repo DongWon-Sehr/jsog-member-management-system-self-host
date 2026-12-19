@@ -5,13 +5,13 @@ import { getActiveMembers } from './member.js';
 import { addLog } from './systemLog.js';
 import { getWeekByDate } from './week.js';
 import { assertSuperPassAvailable, getRecordsByWeek } from './workout.js';
-import { batchSaveWorkoutLogs, importWorkoutLogs } from './workoutLog.js';
+import { MIN_STEPS, STEPS_TYPE, batchSaveWorkoutLogs, importWorkoutLogs, stepsOf } from './workoutLog.js';
 import { nowKst, num, rows, toDateString } from '../util.js';
 
 const RATE_LIMIT = 10; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
-const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 인증현황: 'status', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
+const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 인증현황: 'status', 걸음인증: 'steps', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
@@ -56,9 +56,15 @@ const R = {
       '',
       `• 내 기록: @${bot} /내기록`,
       `• 인증 취소: @${bot} /인증취소 (내 최근 인증 1건)`,
+      `• 걸음수 인증(여행지, 2만보↑): @${bot} /걸음인증 [걸음수] [여행지]`,
+      `  예) @${bot} /걸음인증 23,000 제주 어제 @민수`,
+      `  (지난 날짜: 어제·그제·수요일·12/16, 함께 걸은 버디: @이름)`,
       `• 인증 현황: @${bot} /인증현황 (이번 주 집계)`,
       `• 슈퍼패스: @${bot} /슈퍼패스`,
     ].join('\n'),
+  stepsGuide: (bot) => `⚠️ 형식: @${bot} /걸음인증 [걸음수] [여행지]\n예) @${bot} /걸음인증 23,000 제주 어제 @민수\n(여행지에서 2만보 이상, 하루 1회 · 그날 다른 운동 인증 없이)`,
+  stepsBuddySkip: (names, d) => `ℹ️ ${names}님은 ${d} 에 이미 기록이 있어 제외했어요`,
+  stepsLow: (n) => `⚠️ 걸음수 인증은 2만보 이상만 인정돼요. (입력: ${n.toLocaleString('en-US')}보)`,
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
   whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
@@ -197,6 +203,7 @@ async function run(db, ctx) {
       const logs = await weekLogs(W, me.id);
       const body = logs.length ? logs.map((l, i) => {
         const d = String(l.workout_date);
+        if (l.steps != null) return `${i + 1}) ${md(d)}(${wdOf(d)}) ✈️ ${l.place ? `${l.place} ` : ''}걸음수 ${Number(l.steps).toLocaleString('en-US')}보`; // 시각·운동시간은 의미 없어 생략
         const hhmm = d.slice(11, 16); // 날짜만인 레거시 기록은 '' → 운동시각 생략
         const dur = hm(l.duration_minutes);
         return `${i + 1}) ${md(d)}(${wdOf(d)}) ${hhmm ? hhmm + ' ' : ''}${l.workout_type}${dur ? ' ' + dur : ''}`;
@@ -211,6 +218,8 @@ async function run(db, ctx) {
       return edit(W, n, (n === null ? words : words.slice(1)).join(' '), buddyNames);
     case 'superpass':
       return superpass(W);
+    case 'steps':
+      return stepsCert(W, words, buddyNames);
     case 'status':
       return tally(W);
     case 'help':
@@ -340,6 +349,59 @@ async function register(W, form) {
   const mineCount = added.filter((l) => l.member_id === me.id).length;
   if (mineCount > 1) allNotes.unshift(`✅ ${mineCount}회 등록`);
   return tally(W, marks, allNotes);
+}
+
+const STEPS_DATE_RE = /^(어제|그제|그저께|[일월화수목금토]요일|\d{1,2}[/.]\d{1,2}|\d{1,2}월\d{1,2}일)$/;
+
+/**
+ * 여행지 걸음수 인증: /걸음인증 [걸음수] [여행지] [어제·요일·M/D]. 걸음수는 콤마·'보' 유무 무관.
+ * 일시는 전송시각, 날짜를 주면 그날 23:59. 2만보 이상·그날의 유일한 기록 규칙은 importWorkoutLogs 의 assertStepsRules 가 지킨다.
+ */
+async function stepsCert(W, words, buddyNames = []) {
+  const { db, ctx, me, week } = W;
+  const [first, ...more] = words;
+  const steps = /^[\d,]+(보|걸음)?$/.test(first ?? '') ? stepsOf(first.replace(/걸음$/, '')) : null;
+  if (steps === null) fail(R.stepsGuide(W.bot));
+  if (steps < MIN_STEPS) fail(R.stepsLow(steps));
+  const dateWords = more.filter((w) => STEPS_DATE_RE.test(w));
+  const place = more.filter((w) => !STEPS_DATE_RE.test(w)).join(' ').trim();
+  if (!place || dateWords.length > 1) fail(R.stepsGuide(W.bot));
+  let at = ctx.posted;
+  if (dateWords.length) {
+    const { dates } = whenOf(W, dateWords[0]); // 주 범위·마감·미래 검사
+    if (!dates.length) fail(R.stepsGuide(W.bot));
+    const d = dates[0].slice(0, 10);
+    if (d !== ctx.posted.slice(0, 10)) at = `${d} 23:59:00`; // 지난 날짜는 그날 23:59(기존 수동 등록 방식)
+  }
+  const day = at.slice(0, 10);
+
+  // 여행 버디(@이름): 같은 걸음수·여행지로 함께 등록. 비회원은 제외, 그날 이미 기록이 있는 버디는 건너뛴다(본인은 규칙 위반이면 실패)
+  const notes = [];
+  const buddies = [];
+  const unknown = [];
+  for (const name of buddyNames) {
+    const m = W.match(name);
+    if (!m) { if (!unknown.includes(name)) unknown.push(name); continue; }
+    if (m.id !== me.id && !buddies.includes(m)) buddies.push(m);
+  }
+  if (unknown.length) notes.push(R.buddyExcluded(unknown));
+  const busy = new Set(
+    (await rows(db.prepare('SELECT DISTINCT member_id FROM workout_logs WHERE substr(workout_date, 1, 10) = ? AND member_id IN (SELECT value FROM json_each(?))').bind(day, JSON.stringify(buddies.map((b) => b.id))))).map((r) => r.member_id),
+  );
+  const skipped = buddies.filter((b) => busy.has(b.id));
+  if (skipped.length) notes.push(R.stepsBuddySkip(skipped.map((b) => b.name).join('·'), md(day)));
+  const targets = [me, ...buddies.filter((b) => !busy.has(b.id))];
+
+  const items = [];
+  for (const m of targets) {
+    const source_key = await sha256(`${ctx.base}${m === me ? '' : `\n${m.id}`}`);
+    items.push({ memberId: m.id, workout_date: at, workout_type: STEPS_TYPE, duration_minutes: 0, steps, place, source_key });
+  }
+  const { added } = await importWorkoutLogs(db, week.year, week.month, week.week_number, items);
+  ctx.logs = added.map((l) => ({ id: l.id, member_id: l.member_id, workout_type: l.workout_type, duration_minutes: l.duration_minutes, workout_date: l.workout_date }));
+  if (!added.some((l) => l.member_id === me.id)) return [...notes, R.exists].join('\n');
+  const marks = new Map(added.map((l) => [l.member_id, ' ✅']));
+  return tally(W, marks, [`✈️ ${place} ${steps.toLocaleString('en-US')}보 (${md(at)} 걸음수 인증)`, ...notes]);
 }
 
 /** 이번 주 그 회원 기록, 번호 순(운동 일시 → created_at → rowid). */
