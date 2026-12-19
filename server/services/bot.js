@@ -65,6 +65,9 @@ const R = {
   stepsGuide: (bot) => `⚠️ 형식: @${bot} /걸음인증 [걸음수] [여행지]\n예) @${bot} /걸음인증 23,000 제주 어제 @민수\n(여행지에서 2만보 이상, 하루 1회 · 그날 다른 운동 인증 없이)`,
   stepsBuddySkip: (names, d) => `ℹ️ ${names}님은 ${d} 에 이미 기록이 있어 제외했어요`,
   stepsLow: (n) => `⚠️ 걸음수 인증은 2만보 이상만 인정돼요. (입력: ${n.toLocaleString('en-US')}보)`,
+  weekEnd: '🏁 최종 집계예요. 한 주 고생 많으셨어요!',
+  weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪`,
+  restStart: '💤 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.',
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
   whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
@@ -159,6 +162,19 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
     .run();
   await addLog(db, 'botCommand', { sender: senderName, command: ctx.command, message: msg, result: ok ? 'ok' : reply, logIds: ctx.logs.map((l) => l.id) });
   return reply;
+}
+
+// 봇 앱 배치용 안내(docs/kakao-bot.md 5-1a). 주는 now±12시간이 든 주: 월 0시 마감은 지난주, 일요일 밤에 미리 보내는 새 주 안내도 다음 주.
+const NOTICE_SHIFT_H = { weekEnd: -12, weekStart: 12 };
+export const NOTICE_KINDS = Object.keys(NOTICE_SHIFT_H);
+
+/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(운동주/휴식주 안내). 주차가 없으면 null(앱은 보내지 않는다). */
+export async function botNotice(db, kind, now = Date.now()) {
+  const week = await getWeekByDate(db, nowKst(new Date(now + NOTICE_SHIFT_H[kind] * 3_600_000)));
+  if (!week) return null;
+  if (kind === 'weekStart') return week.is_rest_week ? R.restStart : R.weekStart(week);
+  if (week.is_rest_week) return null;
+  return tally({ db, week, members: await getActiveMembers(db) }, new Map(), [R.weekEnd]);
 }
 
 async function run(db, ctx) {

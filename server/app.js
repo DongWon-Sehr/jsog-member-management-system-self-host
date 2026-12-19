@@ -1,7 +1,7 @@
 // Pages Functions 라우터. /assets/* 는 정적 파일(dist/_routes.json), 나머지는 모두 여기로 온다.
 import { executeApi, hasApi } from './api.js';
 import { KakaoOAuth, assertSameOrigin, currentUser, handleAuth, safeEqual } from './auth.js';
-import { botCommand } from './services/bot.js';
+import { NOTICE_KINDS, botCommand, botNotice } from './services/bot.js';
 import { loadEnv } from './env.js';
 import { isSuperAdmin } from './services/admin.js';
 import { DEFAULT_VIEW, SUPER_ADMIN_VIEWS, VIEW_PATHS, viewOfPath } from '../src/viewPaths.js';
@@ -59,6 +59,14 @@ async function handleBot(app, request) {
   return json(200, { reply: await botCommand(app.db, app.env.bot, { roomId, chatLogId: String(chatLogId), threadId, senderKey, senderName, text, postedAt }) });
 }
 
+/** 봇 앱 배치 안내 문구(docs/kakao-bot.md 5-1a): GET ?kind=weekEnd|weekStart → { reply }(null 이면 보내지 않음). */
+async function handleBotNotice(app, request, url) {
+  if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
+  const kind = url.searchParams.get('kind');
+  if (!NOTICE_KINDS.includes(kind)) return json(400, { error: `kind 는 ${NOTICE_KINDS.join('·')} 중 하나여야 합니다.` });
+  return json(200, { reply: await botNotice(app.db, kind) });
+}
+
 async function route(app, request, url) {
   if (request.method === 'GET' && url.pathname === '/healthz') {
     await app.db.prepare('SELECT 1').first();
@@ -68,6 +76,7 @@ async function route(app, request, url) {
   const ROOT_ICONS = { '/favicon.ico': '/assets/favicon-32.png', '/apple-touch-icon.png': '/assets/apple-touch-icon.png', '/apple-touch-icon-precomposed.png': '/assets/apple-touch-icon.png' };
   if ((request.method === 'GET' || request.method === 'HEAD') && ROOT_ICONS[url.pathname]) return app.assets.fetch(new URL(ROOT_ICONS[url.pathname], url));
   if (request.method === 'POST' && url.pathname === '/api/bot/command' && app.env.bot) return handleBot(app, request);
+  if (request.method === 'GET' && url.pathname === '/api/bot/notice' && app.env.bot) return handleBotNotice(app, request, url);
   const auth = await handleAuth(app, request, url);
   if (auth) return auth;
   const rpc = request.method === 'POST' && url.pathname.match(/^\/api\/rpc\/(\w+)$/);
