@@ -7,19 +7,58 @@ export const getAllLogs = (db) => rows(db.prepare('SELECT * FROM workout_logs OR
 
 export const getLogsByMember = (db, memberId) => rows(db.prepare('SELECT * FROM workout_logs WHERE member_id = ? ORDER BY rowid').bind(text(memberId)));
 
+// 여행지 걸음수 인증: steps 가 있으면 이 종류·운동시간 0 으로 고정. 2만보 이상·여행지 필수, 그날의 유일한 기록(assertStepsRules)
+export const STEPS_TYPE = '걸음수';
+export const MIN_STEPS = 20000;
+/** '23,000' · '23000보' · 23000 → 23000, 비면 null(일반 운동). */
+export const stepsOf = (v) => {
+  const s = String(v ?? '').replace(/[,\s]|보$/g, '');
+  return s === '' ? null : Math.round(num(s));
+};
+/** 저장할 필드(일반/걸음수 공통 정규화). */
+const fields = (log) => {
+  const steps = stepsOf(log.steps);
+  return steps === null
+    ? { workout_date: toDateTime(log.workout_date), workout_type: text(log.workout_type), duration_minutes: num(log.duration_minutes), steps: null, place: null }
+    : { workout_date: toDateTime(log.workout_date), workout_type: STEPS_TYPE, duration_minutes: 0, steps, place: text(log.place).trim() };
+};
+
 const insertLog = (db, log) =>
   db
-    .prepare('INSERT INTO workout_logs (id, member_id, workout_date, workout_type, duration_minutes, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(log.id, log.member_id, log.workout_date, log.workout_type, log.duration_minutes, log.created_at);
+    .prepare('INSERT INTO workout_logs (id, member_id, workout_date, workout_type, duration_minutes, steps, place, created_at, source_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(log.id, log.member_id, log.workout_date, log.workout_type, log.duration_minutes, log.steps, log.place, log.created_at, log.source_key ?? null);
 
-const newLog = (memberId, log, ts) => ({
-  id: generateUUID(),
-  member_id: text(memberId),
-  workout_date: toDateTime(log.workout_date),
-  workout_type: text(log.workout_type),
-  duration_minutes: num(log.duration_minutes),
-  created_at: ts,
-});
+const newLog = (memberId, log, ts) => ({ id: generateUUID(), member_id: text(memberId), ...fields(log), created_at: ts });
+
+const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+/**
+ * 걸음수 인증 규칙: 2만보 이상·여행지 필수, 걸음수 기록이 있는 날은 그 회원의 유일한 기록.
+ * adds/updates 는 fields() 로 정규화된 값, deletes 는 지울 id. 위반이면 [걸음수 인증] 오류(봇은 접두어를 떼고 답장).
+ */
+export async function assertStepsRules(db, memberId, adds, updates = [], deletes = []) {
+  const touched = [...adds, ...updates];
+  for (const l of touched) {
+    if (l.steps === null) continue;
+    if (!(l.steps >= MIN_STEPS)) throw new Error(`[걸음수 인증] ⚠️ 2만보 이상만 인정돼요. (입력: ${l.steps.toLocaleString('en-US')}보)`);
+    if (!l.place) throw new Error('[걸음수 인증] ⚠️ 여행지를 입력해 주세요.');
+  }
+  const dates = [...new Set(touched.map((l) => toDateString(l.workout_date)))];
+  if (!dates.length) return;
+  const existing = await rows(
+    db.prepare('SELECT id, workout_date, steps FROM workout_logs WHERE member_id = ? AND substr(workout_date, 1, 10) IN (SELECT value FROM json_each(?))').bind(text(memberId), JSON.stringify(dates)),
+  );
+  const byId = new Map(existing.filter((l) => !deletes.includes(l.id)).map((l) => [l.id, l]));
+  for (const u of updates) byId.set(text(u.id), u);
+  const all = [...byId.values(), ...adds];
+  for (const d of dates) {
+    const day = all.filter((l) => toDateString(l.workout_date) === d);
+    if (day.length < 2 || !day.some((l) => l.steps !== null)) continue;
+    const newSteps = touched.some((l) => l.steps !== null && toDateString(l.workout_date) === d);
+    throw new Error(newSteps
+      ? `[걸음수 인증] ⚠️ ${md(d)} 은 이미 운동 인증이 있어요. 걸음수 인증은 그날 다른 운동이 없을 때만 돼요.`
+      : `[걸음수 인증] ⚠️ ${md(d)} 은 걸음수 인증을 한 날이라 다른 운동을 따로 인증할 수 없어요.`);
+  }
+}
 
 /**
  * 한 회원·한 주의 기록 추가/수정/삭제 + 그 주 횟수·메모·슈퍼패스 동기화를 한 batch(트랜잭션)로.
@@ -30,8 +69,8 @@ export async function batchSaveWorkoutLogs(db, memberId, year, month, weekNumber
   if (!year || !month || !hasWeekNumber(weekNumber)) {
     throw new Error('[주차 지정 오류] 운동 주차가 지정되지 않은 주에는 운동 기록을 저장할 수 없습니다. 휴식주간이 아닌지 확인해주세요.');
   }
-  const adds = logsToAdd || [];
-  const updates = logsToUpdate || [];
+  const adds = (logsToAdd || []).map(fields);
+  const updates = (logsToUpdate || []).map((u) => ({ id: text(u.id), ...fields(u) }));
   const deletes = (logIdsToDelete || []).map(text);
 
   const week = await getWeek(db, year, month, weekNumber);
@@ -41,6 +80,8 @@ export async function batchSaveWorkoutLogs(db, memberId, year, month, weekNumber
       throw new Error(`[주차 범위 오류] ${month}월 ${weekNumber}주차(${week.start_date} ~ ${week.end_date}) 범위를 벗어난 운동 날짜가 있습니다: ${[...new Set(outOfRange)].join(', ')}`);
     }
   }
+
+  await assertStepsRules(db, memberId, adds, updates, deletes);
 
   const existing = await db
     .prepare('SELECT count, super_pass, note FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND week_number = ?')
@@ -70,7 +111,7 @@ export async function batchSaveWorkoutLogs(db, memberId, year, month, weekNumber
   await db.batch([
     ...(deletes.length ? [db.prepare('DELETE FROM workout_logs WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(deletes))] : []),
     ...updates.map((u) =>
-      db.prepare('UPDATE workout_logs SET workout_date = ?, workout_type = ?, duration_minutes = ? WHERE id = ?').bind(toDateTime(u.workout_date), text(u.workout_type), num(u.duration_minutes), text(u.id)),
+      db.prepare('UPDATE workout_logs SET workout_date = ?, workout_type = ?, duration_minutes = ?, steps = ?, place = ? WHERE id = ?').bind(u.workout_date, u.workout_type, u.duration_minutes, u.steps, u.place, u.id),
     ),
     ...added.map((l) => insertLog(db, l)),
     recordStmt,
@@ -94,7 +135,7 @@ export async function importWorkoutLogs(db, year, month, weekNumber, items, { sk
   for (const r of list) {
     const d = toDateString(r.workout_date);
     if (d < week.start_date || d > week.end_date) throw new Error(`[주차 범위 오류] ${month}월 ${weekNumber}주차(${week.start_date} ~ ${week.end_date}) 범위를 벗어난 운동 날짜가 있습니다: ${d}`);
-    if (!text(r.memberId) || !text(r.workout_type) || !(num(r.duration_minutes) > 0)) throw new Error('[가져오기 오류] 회원·운동 종류·운동 시간(분)이 비어 있는 행이 있습니다.');
+    if (!text(r.memberId) || (stepsOf(r.steps) === null && (!text(r.workout_type) || !(num(r.duration_minutes) > 0)))) throw new Error('[가져오기 오류] 회원·운동 종류·운동 시간(분)이 비어 있는 행이 있습니다.');
     if (!SOURCE_KEY_RE.test(text(r.source_key))) throw new Error('[가져오기 오류] 원본 메시지 키가 올바르지 않습니다.');
   }
   const memberIds = [...new Set(list.map((r) => text(r.memberId)))];
@@ -119,13 +160,10 @@ export async function importWorkoutLogs(db, year, month, weekNumber, items, { sk
     added.push(log);
   }
   const touched = [...new Set(added.map((l) => l.member_id))];
+  for (const memberId of touched) await assertStepsRules(db, memberId, added.filter((l) => l.member_id === memberId)); // 중복 걸러낸 뒤 검사(재가져오기가 걸리지 않게)
   if (added.length) {
     await db.batch([
-      ...added.map((l) =>
-        db
-          .prepare('INSERT INTO workout_logs (id, member_id, workout_date, workout_type, duration_minutes, created_at, source_key) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .bind(l.id, l.member_id, l.workout_date, l.workout_type, l.duration_minutes, l.created_at, l.source_key),
-      ),
+      ...added.map((l) => insertLog(db, l)),
       ...touched.map((memberId) =>
         db
           .prepare(
@@ -142,6 +180,7 @@ export async function importWorkoutLogs(db, year, month, weekNumber, items, { sk
 
 export async function addWorkoutLog(db, memberId, workoutDate, workoutType, durationMinutes, year, month, weekNumber) {
   const log = newLog(memberId, { workout_date: workoutDate, workout_type: workoutType, duration_minutes: durationMinutes }, nowKst());
+  await assertStepsRules(db, memberId, [log]);
   await insertLog(db, log).run();
   if (year && month && hasWeekNumber(weekNumber)) await incrementWorkoutCount(db, memberId, year, month, weekNumber, 1);
   else console.warn(`[workoutLog] ${log.id} 횟수 동기화 없이 저장: 주차 번호 없음 (year=${year}, month=${month}, week=${weekNumber})`);
