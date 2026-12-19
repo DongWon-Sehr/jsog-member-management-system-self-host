@@ -102,10 +102,10 @@ export function parseCertForm(text) {
 export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }, now = Date.now()) {
   if (senderName && bot?.name && senderName.trim() === bot.name) return null; // 봇 자기 자신의 메시지는 통째로 무시(재처리·루프 방지)
   if (roomId !== bot.room) return null;
-  // 접두어 떼기([Reply in thread]·[Mention], 순서 무관) + 멘션 판별([Mention] 접두어 또는 @봇이름)
+  // 맨 앞 [..] 표시는 언어 무관하게 모두 뗀다([Mention]·[나를 멘션]·[Reply in thread] …, 순서 무관) + 멘션 판별([Mention] 접두어 또는 @봇이름)
   let msg = String(text);
   let mentioned = false;
-  for (let m; (m = /^\[(Reply in thread|Mention)\]\s*/.exec(msg)); ) {
+  for (let m; (m = /^\[([^\]\n]+)\]\s*/.exec(msg)); ) {
     if (m[1] === 'Mention') mentioned = true;
     msg = msg.slice(m[0].length);
   }

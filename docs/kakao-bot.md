@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.17  
-**최근작성일:** 2026.12.19 12:13:28  
+**버전:** Draft 0.18  
+**최근작성일:** 2026.12.19 12:32:27  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -260,7 +260,7 @@ Content-Type: application/json
 | `threadId` | 숫자, 선택 | 스레드 첫 메시지 ID(일반 메시지는 0). **서버는 쓰지 않는다**(봇 앱의 답장 위치용) |
 | `senderKey` | 문자열, 필수 | 보낸 사람 고유값 `sender_person.key`(64자 16진수). 식별·속도 제한(3-2) |
 | `senderName` | 문자열, 필수 | 보낸 사람 방 닉네임 |
-| `text` | 문자열, 필수 | 알림 본문. `[Reply in thread] `·`[Mention] ` 접두어를 떼고, `[Mention]` 접두어나 `@{JSOG_BOT_NAME}` 이 없으면 무시 |
+| `text` | 문자열, 필수 | 알림 본문. 맨 앞 `[..]` 표시(`[Reply in thread]`·`[Mention]`·한국어 `[나를 멘션]` 등, 언어 무관)를 모두 떼고, `[Mention]` 접두어나 `@{JSOG_BOT_NAME}` 이 없으면 무시 |
 | `postedAt` | 숫자(epoch ms), 필수 | 알림의 메시지 시각. 3-1 의 보정 규칙 |
 
 응답(`Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store`):

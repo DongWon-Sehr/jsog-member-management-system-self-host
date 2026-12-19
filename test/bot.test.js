@@ -324,6 +324,9 @@ test('접두어·멘션 판별: [Mention]/[Reply in thread] 떼기, @봇 없이 
   assert.equal(count(A), 1);
   await send(B, '', { raw: `[Reply in thread] [Mention] @${BOT.name} /운동인증\n- 운동일시: 지금\n- 운동종류: 요가\n- 운동시간: 50분`, chatLogId: 'p2' });
   assert.equal(count(B), 1);
+  // 한국어 카톡(노트9 관찰): [나를 멘션] 접두어도 떼고 @봇 으로 멘션 판별 → /인증현황 정상 답장
+  const ko = await send(C, '', { raw: `[나를 멘션] @${BOT.name} /인증현황`, chatLogId: 'p4' });
+  assert.ok(ko.startsWith(`@${C}\n💨`), ko);
   // 접두어·@봇 전혀 없음 → 무시
   assert.equal(await send(C, '', { raw: '/운동인증\n- 운동일시: 지금\n- 운동종류: 헬스\n- 운동시간: 70분', chatLogId: 'p3' }), null);
 });
