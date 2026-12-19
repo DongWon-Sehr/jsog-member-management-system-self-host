@@ -8,8 +8,8 @@ export function loadEnv(src = {}) {
     appOrigin: (src.APP_ORIGIN || 'http://localhost:3400').replace(/\/$/, ''),
     appSecret: src.APP_SECRET || '',
     kakao: { restApiKey: src.KAKAO_REST_API_KEY || '', clientSecret: src.KAKAO_CLIENT_SECRET || '' },
-    // 인증봇(docs/kakao-bot.md). KAKAO_CHAT_ID 는 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽). 셋 중 하나라도 비면 꺼짐(null) → /api/bot/command 404
-    bot: src.JSOG_BOT_TOKEN && src.KAKAO_CHAT_ID && src.JSOG_BOT_NAME ? { token: src.JSOG_BOT_TOKEN, room: src.KAKAO_CHAT_ID, name: src.JSOG_BOT_NAME } : null,
+    // 인증봇(docs/kakao-bot.md). 둘 중 하나라도 비면 꺼짐(null) → /api/bot/command 404. 대상 방은 봇 앱이 고른다(서버는 방을 거르지 않음)
+    bot: src.JSOG_BOT_TOKEN && src.JSOG_BOT_NAME ? { token: src.JSOG_BOT_TOKEN, name: src.JSOG_BOT_NAME } : null,
   };
   const errors = [];
   if (env.appSecret.length < 32) errors.push('APP_SECRET 32자 미만');

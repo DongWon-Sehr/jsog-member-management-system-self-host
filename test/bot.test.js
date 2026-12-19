@@ -6,9 +6,9 @@ import { nowKst } from '../server/util.js';
 import { lastTally, memberMatcher, sha256 } from '../src/composables/kakaoChat.js';
 import { addMember, addWeek, makeApp } from './helpers.js';
 
-// KAKAO_CHAT_ID 는 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽 숫자).
-const BOT = { token: 'bot-token-0123456789abcdef', room: '11111111111111111', name: '인증봇' };
-const BINDINGS = { JSOG_BOT_TOKEN: BOT.token, KAKAO_CHAT_ID: BOT.room, JSOG_BOT_NAME: BOT.name };
+// 방 chat_id(알림 tag 'recipient_id_chat_id' 의 뒤쪽 숫자). 대상 방은 봇 앱이 고르고 서버는 거르지 않는다.
+const BOT = { token: 'bot-token-0123456789abcdef', room: '11111111111111111', name: '인증봇' }; // room: 테스트 payload 용 방(서버는 방을 거르지 않음)
+const BINDINGS = { JSOG_BOT_TOKEN: BOT.token, JSOG_BOT_NAME: BOT.name };
 const at = (kst) => Date.parse(`${kst.replace(' ', 'T')}+09:00`);
 const A = '🐶회원가';
 const B = '🍷회원나';
@@ -59,7 +59,7 @@ function setup() {
 const post = (app, body, headers = {}) =>
   app.request('/api/bot/command', { method: 'POST', headers: { authorization: `Bearer ${BOT.token}`, 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 
-test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 400·413, 다른 방·멘션 없음은 reply null', async () => {
+test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 400·413, 멘션 없음은 reply null, 방은 거르지 않음', async () => {
   const off = makeApp();
   assert.equal((await post(off, {})).status, 404);
 
@@ -71,7 +71,7 @@ test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 
   assert.equal((await post(app, { ...body, postedAt: 'x' })).status, 400);
   assert.equal((await post(app, { ...body, senderKey: '' })).status, 400);
   assert.equal((await post(app, { ...body, text: 'x'.repeat(9000) })).status, 413);
-  assert.deepEqual(await (await post(app, { ...body, roomId: '999' })).json(), { reply: null });
+  assert.ok((await (await post(app, { ...body, roomId: '999', chatLogId: 'other-room' })).json()).reply.startsWith(`@${A}\n`)); // 대상 방은 앱이 고른다
   assert.deepEqual(await (await post(app, { ...body, text: '헬스 70분' })).json(), { reply: null });
 
   // 오늘이 든 주가 있으면 실제 시각으로 현황 답장(@발신자 접두어 + 💨/💤)

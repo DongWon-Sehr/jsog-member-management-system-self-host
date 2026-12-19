@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구·인증봇 운영 절차  
-**버전:** Draft 0.7  
-**최근작성일:** 2026.12.16 02:19:18  
+**버전:** Draft 0.8  
+**최근작성일:** 2026.12.19 12:45:48  
 **관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md) · [kakao-bot.md](./kakao-bot.md)
 
 ## 1. 카카오 로그인 설정 (developers.kakao.com)
@@ -68,7 +68,6 @@ GitHub environment `prod` 에 둘 값:
 | 시크릿 | `JSOG_BOT_TOKEN` | 인증봇 토큰 `openssl rand -base64 32`(6장). 비우면 인증봇 꺼짐 |
 | 변수 | `CF_PAGES_PROJECT` | Pages 프로젝트 이름(예: `jsog`) |
 | 변수 | `APP_ORIGIN` | `https://<운영 도메인>` |
-| 변수 | `KAKAO_CHAT_ID` | 인증봇 대상 단톡방의 chat_id(알림 tag `recipient_id_chat_id` 의 뒤쪽 숫자, 6장) |
 | 변수 | `JSOG_BOT_NAME` | 봇 계정의 방 닉네임, `@` 뺀 것(예: `인증봇`) |
 
 ### 아이콘·링크 미리보기
@@ -90,14 +89,14 @@ GitHub environment `prod` 에 둘 값:
 
 ### 켜기
 
-1. `JSOG_BOT_TOKEN` 을 만든다: `openssl rand -base64 32`. GitHub environment `prod` 에 시크릿 `JSOG_BOT_TOKEN`, 변수 `KAKAO_CHAT_ID`·`JSOG_BOT_NAME` 을 넣는다(4장 표). 로컬은 `.env`.
+1. `JSOG_BOT_TOKEN` 을 만든다: `openssl rand -base64 32`. GitHub environment `prod` 에 시크릿 `JSOG_BOT_TOKEN`, 변수 `JSOG_BOT_NAME` 을 넣는다(4장 표). 대상 방은 봇 앱에서 고른다(서버 설정 없음). 로컬은 `.env`.
 2. `main` 배포(마이그레이션 `0004_bot_commands` 와 시크릿 동기화가 같이 돈다).
 3. 폰 없이 확인한다. 이번 주 주차가 등록돼 있어야 한다.
 
    ```bash
    curl -sS -X POST "$APP_ORIGIN/api/bot/command" \
      -H "Authorization: Bearer $JSOG_BOT_TOKEN" -H 'Content-Type: application/json' \
-     -d "{\"roomId\":\"$KAKAO_CHAT_ID\",\"chatLogId\":\"$(date +%s)\",\"threadId\":0,\"senderKey\":\"test-key\",\"senderName\":\"<회원 이름>\",\"text\":\"@$JSOG_BOT_NAME 현황\",\"postedAt\":$(date +%s)000}"
+     -d "{\"roomId\":\"<방 chat_id>\",\"chatLogId\":\"$(date +%s)\",\"threadId\":0,\"senderKey\":\"test-key\",\"senderName\":\"<회원 이름>\",\"text\":\"@$JSOG_BOT_NAME 현황\",\"postedAt\":$(date +%s)000}"
    ```
 
    `{"reply":"💨 …"}` 가 오면 된다. `404` 면 `JSOG_BOT_TOKEN` 이 비어 있고, `401` 이면 토큰이 다르다. `현황` 은 아무것도 바꾸지 않는다. 처음엔 `senderName` 이 회원 이름과 정확히 같아야 매칭된다(그 뒤로는 `senderKey` 로 식별).

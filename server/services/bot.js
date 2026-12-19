@@ -97,11 +97,10 @@ export function parseCertForm(text) {
 /**
  * 봇 앱이 넘긴 알림 한 건 → 답장 문장, 무시면 null. now 는 테스트용(epoch ms).
  * 알림 payload: roomId(chat_id), chatLogId, threadId(앱 답장 위치용·서버는 안 씀), senderKey, senderName, text, postedAt.
- * 순서: 방·멘션 → 속도 제한 → bot_commands 자리 잡기(재전송이면 저장된 답장) → 실행 → 답장 저장.
+ * 순서: 멘션 → 속도 제한 → bot_commands 자리 잡기(재전송이면 저장된 답장) → 실행 → 답장 저장.
  */
 export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderKey, senderName, text, postedAt }, now = Date.now()) {
   if (senderName && bot?.name && senderName.trim() === bot.name) return null; // 봇 자기 자신의 메시지는 통째로 무시(재처리·루프 방지)
-  if (roomId !== bot.room) return null;
   // 맨 앞 [..] 표시는 언어 무관하게 모두 뗀다([Mention]·[나를 멘션]·[Reply in thread] …, 순서 무관) + 멘션 판별([Mention] 접두어 또는 @봇이름)
   let msg = String(text);
   let mentioned = false;
