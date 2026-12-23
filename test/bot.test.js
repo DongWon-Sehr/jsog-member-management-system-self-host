@@ -349,10 +349,12 @@ test('운동버디: 이중 등록 방지(3시간 창), 보낸 사람 취소는 �
   assert.equal(count(B), 2);
 
   // C 의 취소는 C 기록만(가장 최근 등록 = 함께 운동 기록)
-  await send(C, '/인증취소');
+  assert.doesNotMatch(await send(C, '/인증취소'), /기록도 함께 취소/);
   assert.deepEqual([count(A), count(B), count(C)], [1, 2, 0]);
-  // A 의 취소는 그 명령으로 만든 기록 전부(남은 A·B 몫). B 가 직접 올린 요가는 남는다
-  await send(A, '/인증취소');
+  // A 의 취소는 그 명령으로 만든 기록 전부(남은 A·B 몫). B 가 직접 올린 요가는 남는다. 버디 기록을 지웠으면 안내
+  const canceled = await send(A, '/인증취소');
+  assert.match(canceled, new RegExp(`ℹ️ ${B}님 기록도 함께 취소했어요`));
+  assert.doesNotMatch(canceled, new RegExp(`${C}님 기록도`)); // C 는 이미 직접 취소
   assert.deepEqual([count(A), count(B), count(C)], [0, 1, 0]);
   assert.deepEqual(logs(B).map((l) => l.workout_type), ['요가']);
 });
@@ -651,7 +653,7 @@ test('속도 제한: 같은 사람 1분에 11번째는 안내 답장', async () 
 test('걸음인증: 콤마 무관·2만보 이상·여행지 필수·지난 날짜는 23:59·그날의 유일한 기록·/내기록 표시', async () => {
   const { app, ids, send, reg, logs, count, line } = setup();
   const t = at('2026-12-16 21:00:00');
-  assert.match(await send(A, '/걸음인증', { at: t }), /형식: @인증봇 \/걸음인증 \[걸음수\] \[여행지\]/);
+  assert.match(await send(A, '/걸음인증', { at: t }), /걸음 인증 형식이 맞지 않아요.*\n@인증봇 \/걸음인증\n- 운동일시: 오늘\n- 걸음수: 23,000/);
   assert.match(await send(A, '/걸음인증 23000', { at: t }), /형식/); // 여행지 없음
   assert.match(await send(A, '/걸음인증 15,000 제주', { at: t }), /2만보 이상만 인정돼요. \(입력: 15,000보\)/);
   assert.equal(count(A), 0);
@@ -695,6 +697,51 @@ test('걸음인증 버디: @이름 은 같은 걸음수·여행지로 함께 등
   assert.match(r, /@없는사람 는 회원이 아니라 제외했어요/);
   assert.deepEqual([logs(B)[0].steps, logs(B)[0].place, logs(B)[0].workout_date], [22500, '오사카', '2026-12-15 23:59:00']);
   assert.equal(count(C), 1);
+});
+
+test('걸음인증 폼: 걸음수·여행지·운동일시·운동버디 라벨(순서 무관), 오늘이면 전송시각·어제면 23:59, 버디는 @ 유무 무관', async () => {
+  const { send, logs, count, line } = setup();
+  const form = (...rows) => ['/걸음인증', ...rows].join('\n');
+  const t = at('2026-12-16 21:00:00');
+  assert.match(await send(A, form('- 운동일시: 오늘', '- 여행지: 제주'), { at: t }), /걸음 인증 형식이 맞지 않아요/); // 걸음수 없음
+  assert.match(await send(A, form('- 걸음수: 23,000'), { at: t }), /걸음 인증 형식이 맞지 않아요/); // 여행지 없음
+
+  const r = await send(A, form('- 여행지: 제주 애월', '- 걸음수: 23,000', '- 운동일시: 오늘', `- 운동버디: ${B}`), { at: t });
+  assert.match(line(r, A), /: 1 ✅/);
+  assert.match(line(r, B), /: 1 ✅/);
+  assert.deepEqual([logs(A)[0].steps, logs(A)[0].place, logs(A)[0].workout_date], [23000, '제주 애월', '2026-12-16 21:00:00']);
+  assert.deepEqual([logs(B)[0].steps, logs(B)[0].place], [23000, '제주 애월']);
+
+  await send(C, form('- 운동일시: 어제', '- 걸음수: 21000보', '- 여행지: 부산'), { at: t });
+  assert.equal(logs(C)[0].workout_date, '2026-12-15 23:59:00');
+  assert.equal(count(C), 1);
+});
+
+test('인증수정: 걸음 인증은 걸음수·여행지(순서 무관, 여행지 생략 시 유지)로 고치고, 운동↔걸음 인증 전환은 거부', async () => {
+  const { send, reg, logs } = setup();
+  const t = at('2026-12-16 21:00:00');
+  await send(A, '/걸음인증 23,000 제주', { at: t });
+  await send(A, '/인증수정 부산 25,000', { at: at('2026-12-16 21:10:00') });
+  assert.deepEqual([logs(A)[0].steps, logs(A)[0].place, logs(A)[0].workout_type], [25000, '부산', '걸음수']);
+  await send(A, '/인증수정 1 27,000 어제', { at: at('2026-12-16 21:20:00') });
+  assert.deepEqual([logs(A)[0].steps, logs(A)[0].place, logs(A)[0].workout_date], [27000, '부산', '2026-12-15 23:59:00']);
+  assert.match(await send(A, '/인증수정 15,000', { at: at('2026-12-16 21:30:00') }), /2만보 이상만 인정돼요/);
+  assert.match(await send(A, '/인증수정 요가 60분', { at: at('2026-12-16 21:40:00') }), /운동 인증과 걸음 인증은 서로 바꿀 수 없어요/);
+  assert.match(await send(A, '/인증수정 제주', { at: at('2026-12-16 21:50:00') }), /걸음 인증 형식이 맞지 않아요/);
+  assert.equal(logs(A)[0].steps, 27000);
+
+  await reg(B, '헬스', '70분', { at: t });
+  assert.match(await send(B, '/인증수정 제주 25,000', { at: at('2026-12-16 21:10:00') }), /운동 인증과 걸음 인증은 서로 바꿀 수 없어요/);
+  await send(B, '/인증수정 요가 60분', { at: at('2026-12-16 21:20:00') });
+  assert.deepEqual([logs(B)[0].workout_type, logs(B)[0].steps], ['요가', null]);
+});
+
+test('/도움: 운동·걸음 인증 양식과 인증수정·인증취소 안내', async () => {
+  const { send } = setup();
+  const r = await send(A, '/도움');
+  assert.match(r, /🏋️ 운동 인증 · 복사해서 보내기\n@인증봇 \/운동인증\n- 운동일시: 8시40분/);
+  assert.match(r, /🚶 걸음 인증 · 여행지 2만보 이상 · 복사해서 보내기\n@인증봇 \/걸음인증\n- 운동일시: 오늘\n- 걸음수: 23,000\n- 여행지: 제주\n- 운동버디: @민수/);
+  assert.match(r, /\/인증수정 \[인증번호\] \[운동일시\] \[운동종류 또는 여행지\] \[운동시간 또는 걸음수\]/);
 });
 
 test('배치 안내 /api/bot/notice: 월 0시 최종 집계(지난주, 휴식주 null)·월 5시 새 주 안내(운동주/휴식주)·주차 없음 null', async () => {
