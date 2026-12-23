@@ -1,4 +1,4 @@
-// 봇 랜덤 문구 그룹(관리 메뉴 "봇 문구"). 그룹 하나를 문구 목록째 통째로 저장한다(화면이 고친 뒤 한 번에 보냄).
+// 봇 랜덤 문구 그룹(관리 메뉴 "챗봇 설정"). 그룹 하나를 문구 목록째 통째로 저장한다(화면이 고친 뒤 한 번에 보냄).
 import { nowKst, rows } from '../util.js';
 
 /** [{ id, name, phrases: [{ id, text }] }] 그룹 id 순. */
@@ -13,14 +13,14 @@ export async function getPhraseGroups(db) {
 /** id 가 없으면 새 그룹. 문구는 빈 줄을 빼고 통째로 바꾼다. 저장한 그룹 id 를 돌려준다. */
 export async function savePhraseGroup(db, id, name, texts) {
   const clean = String(name ?? '').trim();
-  if (!clean) throw new Error('[봇 문구] 그룹 이름을 입력해 주세요.');
+  if (!clean) throw new Error('[챗봇 설정] 그룹 이름을 입력해 주세요.');
   const list = (Array.isArray(texts) ? texts : []).map((t) => String(t ?? '').trim()).filter(Boolean);
   const now = nowKst();
   let groupId = id == null || id === '' ? null : Number(id);
   if (groupId == null) {
     groupId = (await db.prepare('INSERT INTO phrase_groups (name, created_at) VALUES (?, ?) RETURNING id').bind(clean, now).first()).id;
   } else if (!(await db.prepare('SELECT 1 FROM phrase_groups WHERE id = ?').bind(groupId).first())) {
-    throw new Error(`[봇 문구] ${groupId}번 그룹이 없습니다.`);
+    throw new Error(`[챗봇 설정] ${groupId}번 그룹이 없습니다.`);
   }
   await db.batch([
     db.prepare('UPDATE phrase_groups SET name = ? WHERE id = ?').bind(clean, groupId),

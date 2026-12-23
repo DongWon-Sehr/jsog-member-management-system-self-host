@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.25  
-**최근작성일:** 2026.12.23 12:53:06
+**버전:** Draft 0.26  
+**최근작성일:** 2026.12.23 12:54:48
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -301,7 +301,7 @@ Authorization: Bearer <JSOG_BOT_TOKEN>
 | `kind` | 고르는 주 | 답장 |
 | --- | --- | --- |
 | `weekEnd` | 지금 **−12시간** 이 든 주(월요일 0시에 부르면 지난주) | 집계표(4-1) + 머리줄 아래 `🏁 최종 집계예요. 한 주 고생 많으셨어요!`. 끝난 주가 휴식주면 `null` |
-| `phrase` (2.9.0) | — (`&group=N` 필수) | 관리 메뉴 **봇 문구** 의 N번 그룹에서 무작위 문구 하나(`ORDER BY RANDOM()`). 그룹이 없거나 비었으면 `null`. `group` 이 없거나 숫자가 아니면 `400` |
+| `phrase` (2.9.0) | — (`&group=N` 필수) | 관리 메뉴 **챗봇 설정** 의 N번 그룹에서 무작위 문구 하나(`ORDER BY RANDOM()`). 그룹이 없거나 비었으면 `null`. `group` 이 없거나 숫자가 아니면 `400` |
 | `weekStart` | 지금 **+12시간** 이 든 주(월요일 5시든 일요일 밤이든 새 주) | 운동주: `📣 {월}-{주차} 주차 운동기간이 시작됩니다 (M/D-M/D)` + `이번 주도 화이팅~ 💪🏼`. 휴식주: `💤 이번 주는 휴식주간입니다.` + `자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.` |
 
 - 응답은 `200 { "reply": "…" | null }`. 그 주가 등록돼 있지 않으면 `null` 이고, 봇 앱은 `null` 이면 보내지 않는다.
@@ -309,7 +309,7 @@ Authorization: Bearer <JSOG_BOT_TOKEN>
 - 읽기만 한다(기록·`bot_commands` 를 쓰지 않음). 집계는 5-1 의 `/인증현황` 과 같은 `tally` 다.
 - 앱 쪽 예시 배치(기본 꺼짐): 월 00:00 `weekEnd`, 월 05:00 `weekStart`.
 - **`GET /api/bot/phrase-groups`** (2.9.0, Bearer 같음): `200 { "groups": [{ "id", "name", "count" }] }`. 봇 앱 배치 모달이 "랜덤 문구" 그룹 드롭다운을 채운다.
-- **봇 문구** (2.9.0, 마이그레이션 `0006_bot_phrases`): 표 `phrase_groups(id 정수 자동증가, name)`·`phrases(id, group_id, text)`. 관리 메뉴 **봇 문구** (`/phrases`, 슈퍼어드민)에서 그룹을 만들고 문구를 넣는다. 그룹은 문구 목록째 통째로 저장(`apiSavePhraseGroup(id|null, name, texts)`, 빈 문구는 뺌), 삭제는 문구까지(`apiDeletePhraseGroup`). 그룹 번호(정수)를 봇 앱 배치의 "랜덤 문구" 에 적는다.
+- **랜덤 문구** (2.9.0, 마이그레이션 `0006_bot_phrases`): 표 `phrase_groups(id 정수 자동증가, name)`·`phrases(id, group_id, text)`. 관리 메뉴 **챗봇 설정** (`/phrases`, 슈퍼어드민)에서 그룹을 만들고 문구를 넣는다. 그룹은 문구 목록째 통째로 저장(`apiSavePhraseGroup(id|null, name, texts)`, 빈 문구는 뺌), 삭제는 문구까지(`apiDeletePhraseGroup`). 그룹 번호(정수)를 봇 앱 배치의 "랜덤 문구" 에 적는다.
 
 ### 5-2. 마이그레이션 `migrations/0004_bot_commands.sql`
 

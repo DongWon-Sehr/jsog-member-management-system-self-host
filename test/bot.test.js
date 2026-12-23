@@ -729,7 +729,7 @@ test('주차 이모지: 주마다 고정, 크리스마스 주 🎅·새해 주 �
   assert.ok((await send(A, '/인증현황')).startsWith(`@${A}\n${E3} 2026년 12-3 주차 (12/14-12/20)`));
 });
 
-test('봇 문구: 그룹 저장(새·수정·빈 줄 제외)·삭제, notice kind=phrase 는 그 그룹의 문구 하나, 빈/없는 그룹 null, group 없으면 400', async () => {
+test('챗봇 설정: 그룹 저장(새·수정·빈 줄 제외)·삭제, notice kind=phrase 는 그 그룹의 문구 하나, 빈/없는 그룹 null, group 없으면 400', async () => {
   const { app } = setup();
   const { cookie } = await login(app);
   const call = async (name, ...args) => (await rpc(app, cookie, name, ...args)).body;
