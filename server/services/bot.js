@@ -23,9 +23,10 @@ const wdOf = (d) => WD[new Date(String(d).slice(0, 10) + 'T00:00:00Z').getUTCDay
 const hm = (min) => (min == null || min === '' ? '' : `${Math.floor(min / 60)}시간 ${min % 60}분`); // 0 이어도 0시간 0분, 레거시 널은 생략
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 // 주차 이모지: 주마다 고정(start_date 해시), 주끼리는 제각각. 기념일 주는 고정 이모지, 아니면 계절 + 운동 이모지 중 하나.
-const HOLIDAY_EMOJI = { '12-25': '🎅', '01-01': '🎍', '02-14': '💝', '10-31': '🎃' };
+const SKIN = '🏼'; // 사람 이모지 피부색: 중간 밝은 톤(황인 톤, 기본 노랑 대신)
+const HOLIDAY_EMOJI = { '12-25': `🎅${SKIN}`, '01-01': '🎍', '02-14': '💝', '10-31': '🎃' };
 const SEASON_EMOJI = { 겨울: ['☃️', '❄️', '⛄', '🧤', '🧣'], 봄: ['🌸', '🌷', '🌱', '🐣', '🌼'], 여름: ['🌊', '☀️', '🍉', '🏖️', '🌻'], 가을: ['🍁', '🍂', '🌰', '🎑', '🍇'] };
-const WORKOUT_EMOJI = ['💨', '🏃', '💪', '🏋️', '🚴', '🏊', '🤸', '🧗', '🥊', '🏸', '⛹️', '🔥'];
+const WORKOUT_EMOJI = ['💨', `🏃${SKIN}`, `💪${SKIN}`, `🏋${SKIN}`, `🚴${SKIN}`, `🏊${SKIN}`, `🤸${SKIN}`, `🧗${SKIN}`, '🥊', '🏸', `⛹${SKIN}`, '🔥'];
 const seasonOf = (m) => (m <= 2 || m === 12 ? '겨울' : m <= 5 ? '봄' : m <= 8 ? '여름' : '가을');
 export function weekEmoji(week) {
   const start = Date.parse(`${week.start_date}T00:00:00Z`);
@@ -85,7 +86,7 @@ const R = {
   stepsBuddySkip: (names, d) => `ℹ️ ${names}님은 ${d} 에 이미 기록이 있어 제외했어요`,
   stepsLow: (n) => `⚠️ 걸음수 인증은 2만보 이상만 인정돼요. (입력: ${n.toLocaleString('en-US')}보)`,
   weekEnd: '🏁 최종 집계예요. 한 주 고생 많으셨어요!',
-  weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪`,
+  weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪${SKIN}`,
   restStart: '💤 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.',
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
