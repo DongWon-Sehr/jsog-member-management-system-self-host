@@ -6,7 +6,7 @@
           <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
             <i class="ph-bold ph-chat-circle-text text-xl"></i>
           </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">봇 문구</h2>
+          <h2 class="text-xl font-black text-gray-900 tracking-tight">챗봇 설정</h2>
         </div>
         <div class="flex gap-2 shrink-0">
           <button @click="addGroup" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 active:scale-95 transition-all">새 그룹</button>

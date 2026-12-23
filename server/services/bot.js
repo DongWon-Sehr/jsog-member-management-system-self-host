@@ -44,6 +44,7 @@ export const WEEK_HEADER_RE = /^\S+ \d{4}년 \d+-\d+ 주차 \(/; // 이모지와
 const weekHeader = (week) => `${weekEmoji(week)} ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
 
 // 운동인증 폼 양식(라벨·순서·예시값) — R.help 안내와 R.formGuide 실패 예시가 같은 문자열을 쓴다.
+const stepsFormLines = (bot) => [`@${bot} /걸음인증`, '- 운동일시: 오늘', '- 걸음수: 23,000', '- 여행지: 제주', '- 운동버디: @민수'];
 const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분', '- 운동종류: 헬스', '- 운동시간: 70분', '- 운동버디: @민수'];
 
 const R = {
@@ -67,22 +68,32 @@ const R = {
   superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
   superPassReleased: 'ℹ️ 슈퍼패스도 함께 해제하고 인증을 취소했어요.',
+  editKind: (bot) => `⚠️ 운동 인증과 걸음 인증은 서로 바꿀 수 없어요. @${bot} /인증취소 후 다시 인증해 주세요.`,
+  buddyCanceled: (names) => `ℹ️ ${names}님 기록도 함께 취소했어요`,
   help: (bot) =>
     [
-      '📋 인증봇 사용법 (명령은 / 로 시작해요)',
+      '📋 인증봇 사용법',
+      `@${bot} 를 멘션하고 / 명령을 보내요.`,
       '',
-      '[운동 인증] 아래 양식을 복사해 보내세요',
+      '🏋️ 운동 인증 · 복사해서 보내기',
       ...formLines(bot),
       '',
-      `• 내 기록: @${bot} /내기록`,
-      `• 인증 취소: @${bot} /인증취소 (내 최근 인증 1건)`,
-      `• 걸음수 인증(여행지, 2만보↑): @${bot} /걸음인증 [걸음수] [여행지]`,
-      `  예) @${bot} /걸음인증 23,000 제주 어제 @민수`,
-      `  (지난 날짜: 어제·그제·수요일·12/16, 함께 걸은 버디: @이름)`,
-      `• 인증 현황: @${bot} /인증현황 (이번 주 집계)`,
-      `• 슈퍼패스: @${bot} /슈퍼패스`,
+      '🚶 걸음 인증 · 여행지 2만보 이상 · 복사해서 보내기',
+      ...stepsFormLines(bot),
+      '',
+      '✏️ 기록 고치기 · 인증번호는 /내기록 에서',
+      `@${bot} /인증수정 [인증번호] [운동일시] [운동종류 또는 여행지] [운동시간 또는 걸음수]`,
+      `예) @${bot} /인증수정 2 어제 요가 60분`,
+      `예) @${bot} /인증수정 3 제주 25,000`,
+      `@${bot} /인증취소 [인증번호]`,
+      '(인증번호·운동일시는 빼도 돼요. 인증번호가 없으면 가장 최근 인증이 수정·취소돼요)',
+      '',
+      '📌 그 밖의 명령',
+      '/인증현황 – 이번 주 집계',
+      '/내기록 – 내 기록·인증번호',
+      '/슈퍼패스 – 이번 주 슈퍼패스 사용',
     ].join('\n'),
-  stepsGuide: (bot) => `⚠️ 형식: @${bot} /걸음인증 [걸음수] [여행지]\n예) @${bot} /걸음인증 23,000 제주 어제 @민수\n(여행지에서 2만보 이상, 하루 1회 · 그날 다른 운동 인증 없이)`,
+  stepsGuide: (bot) => ['⚠️ 걸음 인증 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...stepsFormLines(bot), '(여행지에서 2만보 이상, 하루 1회 · 그날 다른 운동 인증 없이)'].join('\n'),
   stepsBuddySkip: (names, d) => `ℹ️ ${names}님은 ${d} 에 이미 기록이 있어 제외했어요`,
   stepsLow: (n) => `⚠️ 걸음수 인증은 2만보 이상만 인정돼요. (입력: ${n.toLocaleString('en-US')}보)`,
   weekEnd: '🏁 최종 집계예요. 한 주 고생 많으셨어요!',
@@ -101,12 +112,13 @@ const fail = (reply) => {
 const parseError = (parsed, bot) => ({ count: R.count(bot), multi: R.multi, minutes: R.minutes(bot), type: R.type(parsed.text) })[parsed.error];
 
 /**
- * 구조화 인증 폼(봇 전용) → { when, type, dur, buddies } (운동종류·운동시간이 둘 다 있을 때만, 아니면 null). 라벨 줄은 순서 무관.
+ * 구조화 인증 폼(봇 전용) → { when, type, dur, steps, place, buddies } 중 적힌 라벨만. 라벨 줄은 순서 무관.
  *   @봇 /운동인증
  *   - 운동일시: 어제 07:30   (없거나 해석 불가면 실패)
  *   - 운동종류: 헬스, 러닝   (여러 개여도 한 번. 기록 종류는 처음 것)
  *   - 운동시간: 70분
  *   - 운동버디: @민수        (@ 유무 무관, 콤마·공백 구분. 비회원은 제외)
+ * 걸음인증 폼은 운동종류·운동시간 대신 걸음수·여행지.
  */
 export function parseCertForm(text) {
   const field = {};
@@ -119,8 +131,10 @@ export function parseCertForm(text) {
     else if (/^운동종류$|^종류$/.test(label)) field.type = val;
     else if (/^운동시간$|^시간$/.test(label)) field.dur = val;
     else if (/^운동버디$|^같이한사람$|^함께$/.test(label)) field.buddies = val;
+    else if (/^걸음수$|^걸음$/.test(label)) field.steps = val;
+    else if (/^여행지$|^장소$/.test(label)) field.place = val;
   }
-  return field.type && field.dur ? field : null;
+  return field;
 }
 
 /**
@@ -224,7 +238,7 @@ async function run(db, ctx) {
 
   const { names, rest } = stripMentions(message);
   const buddyNames = names.filter((n) => n !== bot.name);
-  const form = parseCertForm(message); // 구조화 인증 폼(운동종류·운동시간 라벨)
+  const form = parseCertForm(message);
   const [word, ...words] = rest.trim().split(/\s+/); // 공백·개행 모두로 토큰 분리(폼 첫 줄 "/운동인증\n- ..." 도 word 는 /운동인증)
   const isSlash = word.startsWith('/');
   const key = isSlash ? word.slice(1) : null; // 슬래시 명령만 유효(선행 '/' 1개 제거)
@@ -256,7 +270,7 @@ async function run(db, ctx) {
     case 'superpass':
       return superpass(W);
     case 'steps':
-      return stepsCert(W, words, buddyNames);
+      return form.steps ? stepsCert(W, stepsFromForm(form), formBuddies(form, bot.name)) : stepsCert(W, stepsFromWords(words), buddyNames);
     case 'status':
       return tally(W);
     case 'help':
@@ -315,7 +329,7 @@ function whenOf({ week, ctx }, text) {
 async function register(W, form) {
   const { db, ctx, me, week } = W;
   // 폼 전용: 운동종류·운동시간 라벨(parseCertForm)과 운동일시가 모두 있어야 한다. 하나라도 없으면 고정 예시로 실패.
-  if (!form) fail(R.formGuide(W.bot));
+  if (!form.type || !form.dur) fail(R.formGuide(W.bot));
   const whenText = (form.when || '').trim();
   if (!whenText) fail(R.formGuide(W.bot));
   // 구조화 폼: 운동 1건 = 1회(종류가 여러 개여도). 종류 구분자(,»·/)를 + 로 바꿔 한 건으로 합친다(기록 종류는 처음 것)
@@ -388,28 +402,36 @@ async function register(W, form) {
   return tally(W, marks, allNotes);
 }
 
+/** 걸음 인증 일시: 날짜 표현이 없으면 null, 오늘이면 전송시각, 지난 날짜는 그날 23:59(기존 수동 등록 방식). */
+function stepsAt(W, dateText) {
+  if (!dateText) return null;
+  const { dates } = whenOf(W, dateText); // 주 범위·마감·미래 검사
+  if (!dates.length) fail(R.stepsGuide(W.bot));
+  const d = dates[0].slice(0, 10);
+  return d === W.ctx.posted.slice(0, 10) ? W.ctx.posted : `${d} 23:59:00`;
+}
+
 const STEPS_DATE_RE = /^(어제|그제|그저께|[일월화수목금토]요일|\d{1,2}[/.]\d{1,2}|\d{1,2}월\d{1,2}일)$/;
 
+const stepsFromWords = ([first, ...more]) => {
+  const dateWords = more.filter((w) => STEPS_DATE_RE.test(w));
+  return { stepsText: first, place: more.filter((w) => !STEPS_DATE_RE.test(w)).join(' '), dateText: dateWords[0] ?? '', bad: dateWords.length > 1 };
+};
+const stepsFromForm = (form) => ({ stepsText: (form.steps || '').replace(/\s/g, ''), place: form.place || '', dateText: /^\s*(오늘)?\s*$/.test(form.when || '') || NOW_RE.test(form.when) ? '' : form.when });
+const formBuddies = (form, bot) => String(form.buddies || '').split(/[\s,·]+/).map((n) => n.replace(/^@/, '').trim()).filter((n) => n && n !== bot);
+
 /**
- * 여행지 걸음수 인증: /걸음인증 [걸음수] [여행지] [어제·요일·M/D]. 걸음수는 콤마·'보' 유무 무관.
+ * 여행지 걸음수 인증. 폼(걸음수·여행지·운동일시·운동버디) 또는 한 줄 /걸음인증 [걸음수] [여행지] [어제·요일·M/D] @버디.
  * 일시는 전송시각, 날짜를 주면 그날 23:59. 2만보 이상·그날의 유일한 기록 규칙은 importWorkoutLogs 의 assertStepsRules 가 지킨다.
  */
-async function stepsCert(W, words, buddyNames = []) {
+async function stepsCert(W, { stepsText, place: rawPlace, dateText, bad }, buddyNames = []) {
   const { db, ctx, me, week } = W;
-  const [first, ...more] = words;
-  const steps = /^[\d,]+(보|걸음)?$/.test(first ?? '') ? stepsOf(first.replace(/걸음$/, '')) : null;
+  const steps = /^[\d,]+(보|걸음)?$/.test(stepsText ?? '') ? stepsOf(stepsText.replace(/걸음$/, '')) : null;
   if (steps === null) fail(R.stepsGuide(W.bot));
   if (steps < MIN_STEPS) fail(R.stepsLow(steps));
-  const dateWords = more.filter((w) => STEPS_DATE_RE.test(w));
-  const place = more.filter((w) => !STEPS_DATE_RE.test(w)).join(' ').trim();
-  if (!place || dateWords.length > 1) fail(R.stepsGuide(W.bot));
-  let at = ctx.posted;
-  if (dateWords.length) {
-    const { dates } = whenOf(W, dateWords[0]); // 주 범위·마감·미래 검사
-    if (!dates.length) fail(R.stepsGuide(W.bot));
-    const d = dates[0].slice(0, 10);
-    if (d !== ctx.posted.slice(0, 10)) at = `${d} 23:59:00`; // 지난 날짜는 그날 23:59(기존 수동 등록 방식)
-  }
+  const place = rawPlace.trim();
+  if (!place || bad) fail(R.stepsGuide(W.bot));
+  const at = stepsAt(W, dateText) ?? ctx.posted;
   const day = at.slice(0, 10);
 
   // 여행 버디(@이름): 같은 걸음수·여행지로 함께 등록. 비회원은 제외, 그날 이미 기록이 있는 버디는 건너뛴다(본인은 규칙 위반이면 실패)
@@ -520,6 +542,8 @@ async function cancel(W, n) {
   }
   const released = await saveLogs(W, changes, { releaseSuperPassFor: me.id });
   const notes = released.size ? [R.superPassReleased] : [];
+  const buddies = [...changes.keys()].filter((id) => id !== me.id).map((id) => W.members.find((m) => m.id === id)?.name ?? '');
+  if (buddies.length) notes.push(R.buddyCanceled(buddies.join('·')));
   return tally(W, new Map([...changes.keys()].map((id) => [id, ' ✅'])), notes);
 }
 
@@ -528,12 +552,26 @@ async function edit(W, n, body, buddyNames) {
   const target = await pickLog(W, n);
   const when = whenOf(W, body);
   if (when.multi) fail(R.editOne(W.bot));
-  const parsed = parseWorkouts(when.rest);
-  if (parsed.error) fail(parseError(parsed, W.bot));
-  if (parsed.items.length > 1) fail(R.editOne(W.bot));
-  const [{ type, minutes }] = parsed.items;
-  // 날짜 표현이 없으면 원래 운동 일시를 그대로 둔다
-  const update = { id: target.id, workout_date: when.dates[0] ?? target.workout_date, workout_type: type, duration_minutes: minutes };
+  const words = when.rest.trim().split(/\s+/).filter(Boolean);
+  const stepsWord = words.find((w) => /^[\d,]{4,}(보|걸음)?$/.test(w));
+  if (target.steps != null && !stepsWord) fail(parseWorkouts(when.rest).error ? R.stepsGuide(W.bot) : R.editKind(W.bot));
+  if (target.steps == null && stepsWord) fail(R.editKind(W.bot));
+  let update;
+  if (stepsWord) {
+    // 걸음 인증: 걸음수·여행지(순서 무관, 여행지를 빼면 그대로). 2만보·그날 유일 규칙은 batchSaveWorkoutLogs 가 검사
+    const steps = stepsOf(stepsWord.replace(/걸음$/, ''));
+    if (steps < MIN_STEPS) fail(R.stepsLow(steps));
+    const place = words.filter((w) => w !== stepsWord && !STEPS_DATE_RE.test(w)).join(' ') || target.place;
+    const at = when.dates.length ? stepsAt(W, body) : target.workout_date;
+    update = { id: target.id, workout_date: at, steps, place };
+  } else {
+    const parsed = parseWorkouts(when.rest);
+    if (parsed.error) fail(parseError(parsed, W.bot));
+    if (parsed.items.length > 1) fail(R.editOne(W.bot));
+    const [{ type, minutes }] = parsed.items;
+    // 날짜 표현이 없으면 원래 운동 일시를 그대로 둔다
+    update = { id: target.id, workout_date: when.dates[0] ?? target.workout_date, workout_type: type, duration_minutes: minutes };
+  }
   await saveLogs(W, new Map([[W.me.id, { updates: [update], deletes: [] }]]));
   return tally(W, new Map([[W.me.id, ' ✅']]));
 }
@@ -552,7 +590,7 @@ async function superpass(W) {
     if (m.includes('이미')) fail(R.superPassUsed);
     fail(m.replace(/^\[슈퍼패스 정책 위반\]\s*/, ''));
   }
-  return tally(W); // (슈퍼패스) 마커는 tally 가 record.super_pass 로 단일 처리
+  return tally(W, new Map([[W.me.id, ' ✅']]));
 }
 
 /** 집계표(4-1): 회원들이 복붙하던 양식 그대로라 lastTally 가 읽는다. notes 는 첫 줄 아래에 붙인다. */
@@ -569,6 +607,6 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
     weekHeader(week),
     ...notes,
     '',
-    ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}${superPassed.has(m.id) ? ' (슈퍼패스)' : ''}`),
+    ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${superPassed.has(m.id) ? ' (슈퍼패스)' : ''}${marks.get(m.id) ?? ''}`),
   ].join('\n');
 }
