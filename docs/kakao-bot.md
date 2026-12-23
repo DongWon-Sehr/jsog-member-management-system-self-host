@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.27  
-**최근작성일:** 2026.12.23 13:40:56
+**버전:** Draft 0.28  
+**최근작성일:** 2026.12.23 17:02:29
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 앱 버전 2.4.0(개발 중)에 들어갈 기능이다. 이 문서는 구현 기준이며, 코드 위치·줄 번호는 2.3.0 기준이다. 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -327,7 +327,7 @@ Authorization: Bearer <JSOG_BOT_TOKEN>
 - 읽기만 한다(기록·`bot_commands` 를 쓰지 않음). 집계는 5-1 의 `/인증현황` 과 같은 `tally` 다.
 - 앱 쪽 예시 배치(기본 꺼짐): 월 00:00 `weekEnd`, 월 05:00 `weekStart`.
 - **`GET /api/bot/phrase-groups`** (2.9.0, Bearer 같음): `200 { "groups": [{ "id", "name", "count" }] }`. 봇 앱 배치 모달이 "랜덤 문구" 그룹 드롭다운을 채운다.
-- **랜덤 문구** (2.9.0, 마이그레이션 `0006_bot_phrases`): 표 `phrase_groups(id 정수 자동증가, name)`·`phrases(id, group_id, text)`. 관리 메뉴 **챗봇 설정** (`/phrases`, 슈퍼어드민)에서 그룹을 만들고 문구를 넣는다. 그룹은 문구 목록째 통째로 저장(`apiSavePhraseGroup(id|null, name, texts)`, 빈 문구는 뺌), 삭제는 문구까지(`apiDeletePhraseGroup`). 그룹 번호(정수)를 봇 앱 배치의 "랜덤 문구" 에 적는다.
+- **랜덤 문구** (2.9.0, 마이그레이션 `0006_bot_phrases`): 표 `phrase_groups(id 정수 자동증가, name)`·`phrases(id, group_id, text)`. 관리 메뉴 **챗봇 설정** (`/phrases`, 슈퍼어드민)에서 그룹을 만들고 문구를 넣는다(목록에서 그룹을 누르면 모달에서 편집, 2.10.1). 그룹은 문구 목록째 통째로 저장(`apiSavePhraseGroup(id|null, name, texts)`, 빈 문구는 뺌), 삭제는 문구까지(`apiDeletePhraseGroup`). 그룹 번호(정수)를 봇 앱 배치의 "랜덤 문구" 에 적는다.
 
 ### 5-2. 마이그레이션 `migrations/0004_bot_commands.sql`
 
