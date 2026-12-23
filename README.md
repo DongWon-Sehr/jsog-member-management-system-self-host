@@ -35,10 +35,10 @@ docs/           operations.md(운영 가이드) CHANGELOG.md(변경 이력) kaka
 
 ## GAS 판과 다른 점
 
-- **인증** : GAS 는 URL 만 알면 누구나 열 수 있었다. 이제 카카오 로그인 + 앱 안 승인. 뷰어는 대시보드·운동 기록·리워드만 읽기 전용으로 보고(회원 관리·시스템 로그·관리자 메뉴 없음), 회원 이메일·계좌번호는 받지 않는다. 쓰지 않던 PIN 화면(ModalAuth·ModalSettings)은 뺐다.
+- **인증** : GAS 는 URL 만 알면 누구나 열 수 있었다. 이제 카카오 로그인 + 앱 안 승인. 뷰어는 대시보드·운동 기록·리워드만 읽기 전용으로 보고(회원 관리·시스템 로그·봇 문구·관리자 메뉴 없음), 회원 이메일·계좌번호는 받지 않는다. 쓰지 않던 PIN 화면(ModalAuth·ModalSettings)은 뺐다.
 - **카카오 챗봇 웹훅** (`doPost /kakao`)은 옮기지 않았다(로그상 호출 0건). 대신 단톡방 **인증봇** 을 새로 만든다(아래).
 - **운동 기록 일괄 저장** 은 한 트랜잭션이다. 슈퍼패스 규칙 위반이면 기록도 쓰지 않는다(GAS 판은 기록만 쓰고 횟수 갱신에서 실패했다).
 - **카톡 대화 가져오기** (2.1.0): 운동 기록 탭에서 단톡방 내보내기 CSV 로 그 주 인증을 뽑아 검수 후 등록한다. 자세한 것은 [operations.md](docs/operations.md#카톡-대화로-운동-기록-가져오기).
-- **인증봇** (2.4.0, 개발 중): 단톡방에서 `@인증봇 헬스 70분` 처럼 멘션하면 봇 폰이 `POST /api/bot/command` 로 넘기고, 서버가 기록을 등록·수정·취소한 뒤 이번 주 집계표를 답장한다. `JSOG_BOT_TOKEN` 이 없으면 꺼진다. 설계는 [kakao-bot.md](docs/kakao-bot.md), 운영은 [operations.md](docs/operations.md#6-인증봇).
-- **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/logs` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/members`·`/logs`·`/admins` 로 오면 `/dashboard` 로 보낸다.
+- **인증봇** (2.4.0, 개발 중): 단톡방에서 `@인증봇 헬스 70분` 처럼 멘션하면 봇 폰이 `POST /api/bot/command` 로 넘기고, 서버가 기록을 등록·수정·취소한 뒤 이번 주 집계표를 답장한다. `JSOG_BOT_TOKEN` 이 없으면 꺼진다. 집계 머리줄 이모지는 주마다 바뀐다(크리스마스 주 🎅). **봇 문구** 메뉴(`/phrases`)의 문구 그룹을 봇 앱 배치가 무작위로 보낸다(2.9.0). 설계는 [kakao-bot.md](docs/kakao-bot.md), 운영은 [operations.md](docs/operations.md#6-인증봇).
+- **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/logs` `/phrases` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/members`·`/logs`·`/phrases`·`/admins` 로 오면 `/dashboard` 로 보낸다.
 - 날짜는 KST 벽시계 문자열로 저장한다(`YYYY-MM-DD`, `YYYY-MM-DD HH:mm:ss`). 화면이 받는 모양은 GAS 와 같다.

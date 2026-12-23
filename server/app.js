@@ -59,12 +59,14 @@ async function handleBot(app, request) {
   return json(200, { reply: await botCommand(app.db, app.env.bot, { roomId, chatLogId: String(chatLogId), threadId, senderKey, senderName, text, postedAt }) });
 }
 
-/** 봇 앱 배치 안내 문구(docs/kakao-bot.md 5-1a): GET ?kind=weekEnd|weekStart → { reply }(null 이면 보내지 않음). */
+/** 봇 앱 배치 안내 문구(docs/kakao-bot.md 5-1a): GET ?kind=weekEnd|weekStart|phrase(&group=N) → { reply }(null 이면 보내지 않음). */
 async function handleBotNotice(app, request, url) {
   if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
   const kind = url.searchParams.get('kind');
   if (!NOTICE_KINDS.includes(kind)) return json(400, { error: `kind 는 ${NOTICE_KINDS.join('·')} 중 하나여야 합니다.` });
-  return json(200, { reply: await botNotice(app.db, kind) });
+  const group = url.searchParams.get('group');
+  if (kind === 'phrase' && !/^\d+$/.test(group ?? '')) return json(400, { error: 'kind=phrase 는 group(그룹 번호)이 필요합니다.' });
+  return json(200, { reply: await botNotice(app.db, kind, Date.now(), group) });
 }
 
 async function route(app, request, url) {

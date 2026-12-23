@@ -2,6 +2,7 @@
 // 횟수는 importWorkoutLogs·batchSaveWorkoutLogs 가 batch 안에서 기록 수로 다시 센다. addWorkoutLog·deleteWorkoutLog(읽고 ±1)는 쓰지 않는다.
 import { addDays, clockTime, dateHint, memberMatcher, multiDayHints, parseWorkouts, sha256, stripMentions } from '../../src/composables/kakaoChat.js';
 import { getActiveMembers } from './member.js';
+import { randomPhrase } from './phrase.js';
 import { addLog } from './systemLog.js';
 import { getWeekByDate } from './week.js';
 import { assertSuperPassAvailable, getRecordsByWeek } from './workout.js';
@@ -21,7 +22,25 @@ const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const wdOf = (d) => WD[new Date(String(d).slice(0, 10) + 'T00:00:00Z').getUTCDay()]; // TZ 드리프트 방지 위해 UTC 고정 파싱
 const hm = (min) => (min == null || min === '' ? '' : `${Math.floor(min / 60)}시간 ${min % 60}분`); // 0 이어도 0시간 0분, 레거시 널은 생략
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
-const weekHeader = (week) => `💨 ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
+// 주차 이모지: 주마다 고정(start_date 해시), 주끼리는 제각각. 기념일 주는 고정 이모지, 아니면 계절 + 운동 이모지 중 하나.
+const HOLIDAY_EMOJI = { '12-25': '🎅', '01-01': '🎍', '02-14': '💝', '10-31': '🎃' };
+const SEASON_EMOJI = { 겨울: ['☃️', '❄️', '⛄', '🧤', '🧣'], 봄: ['🌸', '🌷', '🌱', '🐣', '🌼'], 여름: ['🌊', '☀️', '🍉', '🏖️', '🌻'], 가을: ['🍁', '🍂', '🌰', '🎑', '🍇'] };
+const WORKOUT_EMOJI = ['💨', '🏃', '💪', '🏋️', '🚴', '🏊', '🤸', '🧗', '🥊', '🏸', '⛹️', '🔥'];
+const seasonOf = (m) => (m <= 2 || m === 12 ? '겨울' : m <= 5 ? '봄' : m <= 8 ? '여름' : '가을');
+export function weekEmoji(week) {
+  const start = Date.parse(`${week.start_date}T00:00:00Z`);
+  const end = Date.parse(`${week.end_date}T00:00:00Z`);
+  for (let t = start; t <= end; t += 86_400_000) {
+    const hit = HOLIDAY_EMOJI[new Date(t).toISOString().slice(5, 10)];
+    if (hit) return hit;
+  }
+  const pool = [...SEASON_EMOJI[seasonOf(Number(week.start_date.slice(5, 7)))], ...WORKOUT_EMOJI];
+  let h = 0;
+  for (const ch of week.start_date) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return pool[h % pool.length];
+}
+export const WEEK_HEADER_RE = /^\S+ \d{4}년 \d+-\d+ 주차 \(/; // 이모지와 무관하게 집계표·내기록 머리줄
+const weekHeader = (week) => `${weekEmoji(week)} ${week.year}년 ${week.month}-${week.week_number} 주차 (${md(week.start_date)}-${md(week.end_date)})`; // 집계표·내기록 공통 주차 헤더(lastTally 파서가 읽는 포맷 — 바꾸지 말 것)
 
 // 운동인증 폼 양식(라벨·순서·예시값) — R.help 안내와 R.formGuide 실패 예시가 같은 문자열을 쓴다.
 const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분', '- 운동종류: 헬스', '- 운동시간: 70분', '- 운동버디: @민수'];
@@ -153,7 +172,7 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
       throw err;
     }
   }
-  const ok = reply.startsWith('💨'); // 성공(집계표) 판정은 @이름 프리픽스 붙기 전 raw 기준
+  const ok = WEEK_HEADER_RE.test(reply); // 성공(집계표) 판정은 @이름 프리픽스 붙기 전 raw 기준
   // 모든 답장(집계표·내기록·현황 포함) 첫 줄에 보낸 사람 @이름 을 붙인다(동시 다발 구분용, 실제 멘션 아님). senderName 은 회원매칭 실패해도 항상 있다.
   if (reply && senderName) reply = `@${senderName}\n${reply}`;
   await db
@@ -166,10 +185,11 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
 
 // 봇 앱 배치용 안내(docs/kakao-bot.md 5-1a). 주는 now±12시간이 든 주: 월 0시 마감은 지난주, 일요일 밤에 미리 보내는 새 주 안내도 다음 주.
 const NOTICE_SHIFT_H = { weekEnd: -12, weekStart: 12 };
-export const NOTICE_KINDS = Object.keys(NOTICE_SHIFT_H);
+export const NOTICE_KINDS = [...Object.keys(NOTICE_SHIFT_H), 'phrase'];
 
-/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(운동주/휴식주 안내). 주차가 없으면 null(앱은 보내지 않는다). */
-export async function botNotice(db, kind, now = Date.now()) {
+/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(운동주/휴식주 안내) · phrase(group 그룹의 무작위 문구). 보낼 게 없으면 null(앱은 보내지 않는다). */
+export async function botNotice(db, kind, now = Date.now(), group = null) {
+  if (kind === 'phrase') return randomPhrase(db, group);
   const week = await getWeekByDate(db, nowKst(new Date(now + NOTICE_SHIFT_H[kind] * 3_600_000)));
   if (!week) return null;
   if (kind === 'weekStart') return week.is_rest_week ? R.restStart : R.weekStart(week);
