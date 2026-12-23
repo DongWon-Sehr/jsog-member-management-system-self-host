@@ -1,6 +1,7 @@
 // GAS WebAppController + Api.js _executeApi 의 D1 판. 화면(google.script.run 호환 shim)이 부르는 RPC 이름 → 처리 함수.
 import * as Admin from './services/admin.js';
 import * as Member from './services/member.js';
+import * as Phrase from './services/phrase.js';
 import * as Reward from './services/reward.js';
 import * as SystemLog from './services/systemLog.js';
 import * as Week from './services/week.js';
@@ -70,6 +71,10 @@ const API = {
   apiAddReward: [Reward.addReward, (memberId, rewardDate, amount, description) => ({ memberId, rewardDate, amount, description })],
   apiUpdateReward: [Reward.updateReward, (rewardId, updateData) => ({ rewardId, updateData })],
   apiDeleteReward: [Reward.deleteReward, (rewardId) => ({ rewardId })],
+
+  apiGetPhraseGroups: [(db) => Phrase.getPhraseGroups(db)],
+  apiSavePhraseGroup: [Phrase.savePhraseGroup, (id, name, texts) => ({ id, name, count: Array.isArray(texts) ? texts.length : 0 })],
+  apiDeletePhraseGroup: [Phrase.deletePhraseGroup, (id) => ({ id })],
 
   apiGetRecentLogs: [SystemLog.getRecentLogs, (limit) => ({ limit })],
 

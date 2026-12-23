@@ -50,6 +50,7 @@ import WorkoutRecords from './views/WorkoutView.vue';
 import Rewards from './views/RewardView.vue';
 import Logs from './views/LogView.vue';
 import Admins from './views/AdminView.vue';
+import Phrases from './views/PhraseView.vue';
 
 const { members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, systemLogs, dashboardSummary, isLoading, loadingText, LOADING_PHRASES, currentView, me, isSuperAdmin } = useStore();
 const { call } = useGas();
@@ -64,6 +65,7 @@ const components = {
   WorkoutRecords,
   Rewards,
   Logs,
+  Phrases,
   Admins
 };
 

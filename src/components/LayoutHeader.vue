@@ -68,9 +68,10 @@ const ALL_NAVIGATION = [
   { name: '운동 기록', id: 'WorkoutRecords' },
   { name: '리워드 관리', id: 'Rewards' },
   { name: '시스템 로그', id: 'Logs' },
+  { name: '봇 문구', id: 'Phrases' },
   { name: '관리자', id: 'Admins' }
 ];
-// 뷰어에게는 슈퍼어드민 메뉴(회원 관리·시스템 로그·관리자)를 숨긴다(서버도 그 주소를 막는다)
+// 뷰어에게는 슈퍼어드민 메뉴(회원 관리·시스템 로그·봇 문구·관리자)를 숨긴다(서버도 그 주소를 막는다)
 const navigation = computed(() => ALL_NAVIGATION.filter(item => isSuperAdmin.value || !SUPER_ADMIN_VIEWS.includes(item.id)));
 </script>
 
