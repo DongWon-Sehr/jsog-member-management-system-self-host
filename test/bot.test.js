@@ -748,6 +748,9 @@ test('봇 문구: 그룹 저장(새·수정·빈 줄 제외)·삭제, notice kin
 
   const get = (q) => app.request(`/api/bot/notice${q}`, { headers: { authorization: `Bearer ${BOT.token}` } });
   assert.equal((await get('?kind=phrase')).status, 400);
+  const groups = (auth) => app.request('/api/bot/phrase-groups', { headers: { authorization: auth } });
+  assert.equal((await groups('Bearer wrong')).status, 401);
+  assert.deepEqual(await (await groups(`Bearer ${BOT.token}`)).json(), { groups: [{ id: g1, name: '동기부여2', count: 1 }, { id: g2, name: '빈 그룹', count: 0 }] });
   assert.deepEqual(await (await get(`?kind=phrase&group=${g1}`)).json(), { reply: '하나만' });
   await call('apiDeletePhraseGroup', g1);
   assert.deepEqual(await (await get(`?kind=phrase&group=${g1}`)).json(), { reply: null });
