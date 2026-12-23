@@ -552,7 +552,7 @@ async function superpass(W) {
     if (m.includes('이미')) fail(R.superPassUsed);
     fail(m.replace(/^\[슈퍼패스 정책 위반\]\s*/, ''));
   }
-  return tally(W); // (슈퍼패스) 마커는 tally 가 record.super_pass 로 단일 처리
+  return tally(W, new Map([[W.me.id, ' ✅']]));
 }
 
 /** 집계표(4-1): 회원들이 복붙하던 양식 그대로라 lastTally 가 읽는다. notes 는 첫 줄 아래에 붙인다. */
@@ -569,6 +569,6 @@ async function tally({ db, bot, week, members }, marks = new Map(), notes = []) 
     weekHeader(week),
     ...notes,
     '',
-    ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${marks.get(m.id) ?? ''}${superPassed.has(m.id) ? ' (슈퍼패스)' : ''}`),
+    ...members.filter(joined).map((m) => `${m.name} :${counts.get(m.id) ? ` ${counts.get(m.id)}` : ''}${superPassed.has(m.id) ? ' (슈퍼패스)' : ''}${marks.get(m.id) ?? ''}`),
   ].join('\n');
 }

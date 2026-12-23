@@ -626,7 +626,7 @@ test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같
   const r = await send(A, '/슈퍼패스');
   assert.equal(sp(A), 1);
   assert.doesNotMatch(r, /🎫/);
-  assert.match(line(r, A), /\(슈퍼패스\)/);
+  assert.match(line(r, A), /\(슈퍼패스\) ✅$/);
 
   // 멱등: 다시 써도 사용 완료
   assert.match(line(await send(A, '/슈퍼패스'), A), /\(슈퍼패스\)/);
