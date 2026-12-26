@@ -133,7 +133,7 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), 접두어 붙은 �
   const reply = await reg(A, '헬스', '70분', { at: at('2026-12-16 07:10:05') });
   assert.equal(count(A), 1);
   assert.deepEqual(app.raw.prepare('SELECT workout_date, workout_type, duration_minutes FROM workout_logs WHERE member_id = ?').all(ids[A]).map((l) => [l.workout_date, l.workout_type, l.duration_minutes]), [['2026-12-16 07:10:05', '헬스', 70]]);
-  assert.ok(reply.startsWith(`@${A}\n${E3} 2026년 12-3 주차 (12/14-12/20)\n\n`)); // 헤더 다음 빈 줄 → 회원 줄(명령 안내 푸터 제거)
+  assert.ok(reply.startsWith(`@${A}\n${E3} 2026년 12-3 주차 (12/14-12/20)\n${A} 12/16(수) 07:10 헬스 1시간 10분\n\n`)); // 헤더 → 등록된 기록 → 빈 줄 → 회원 줄(명령 안내 푸터 제거)
   assert.equal(line(reply, A), `${A} : 1 ✅`);
   assert.equal(line(reply, B), `${B} :`);
   const members = [A, B, C].map((name) => ({ id: ids[name], name }));
@@ -520,12 +520,12 @@ test('인증취소: 슈퍼패스 주라도 기록이 2건 이상이면 1건 취�
 test('집계표: super_pass=1 회원은 모든 집계 경로에 (슈퍼패스) 를 1번만 표시', async () => {
   const { send, reg, line } = setup();
   await reg(A, '헬스', '70분'); // A 1회
-  await send(A, '/슈퍼패스'); // A super_pass=1
+  await send(A, '/슈퍼패스사용'); // A super_pass=1
   await reg(B, '요가', '50분'); // B 는 일반 등록
   const r = await send(B, '/현황'); // 일반 집계(status)
   assert.match(line(r, A), /\(슈퍼패스\)/);
   assert.doesNotMatch(line(r, B), /\(슈퍼패스\)/);
-  const sp = await send(A, '/슈퍼패스'); // 슈퍼패스 응답에도 중복 안 붙음
+  const sp = await send(A, '/슈퍼패스사용'); // 슈퍼패스 응답에도 중복 안 붙음
   assert.equal((line(sp, A).match(/\(슈퍼패스\)/g) || []).length, 1);
 });
 
@@ -621,23 +621,23 @@ test('슈퍼패스: 그 주 1회 이상이면 사용 완료, 0회면 거부, 같
   const sp = (name, week = 3) => app.raw.prepare('SELECT super_pass FROM workout_records WHERE member_id = ? AND year = 2026 AND month = 12 AND week_number = ?').get(ids[name], week)?.super_pass;
 
   // 0회면 거부
-  assert.equal(await send(A, '/슈퍼패스'), `@${A}\n⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.`);
+  assert.equal(await send(A, '/슈퍼패스사용'), `@${A}\n⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.`);
 
   // 1회 이상이면 사용 완료(super_pass=1, 회원 행에 (슈퍼패스) 표시된 집계표)
   await reg(A, '헬스', '70분', { at: at('2026-12-16 07:00:00') });
-  const r = await send(A, '/슈퍼패스');
+  const r = await send(A, '/슈퍼패스사용');
   assert.equal(sp(A), 1);
   assert.doesNotMatch(r, /🎫/);
   assert.match(line(r, A), /\(슈퍼패스\) ✅$/);
 
   // 멱등: 다시 써도 사용 완료
-  assert.match(line(await send(A, '/슈퍼패스'), A), /\(슈퍼패스\)/);
+  assert.match(line(await send(A, '/슈퍼패스사용'), A), /\(슈퍼패스\)/);
   assert.equal(sp(A), 1);
 
   // 같은 달 다른 주(2주차)에 이미 썼으면 거부
   app.raw.prepare("INSERT INTO workout_records (id, member_id, year, month, week_number, count, super_pass, note, created_at, updated_at) VALUES ('sp-b2', ?, 2026, 12, 2, 1, 1, '', '', '')").run(ids[B]);
   await reg(B, '헬스', '70분', { at: at('2026-12-16 08:00:00') });
-  assert.equal(await send(B, '/슈퍼패스'), `@${B}\n⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).`);
+  assert.equal(await send(B, '/슈퍼패스사용'), `@${B}\n⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).`);
   assert.equal(sp(B), 0); // 거부되어 week3 super_pass 는 그대로 0
 });
 
@@ -660,7 +660,7 @@ test('걸음인증: 콤마 무관·2만보 이상·여행지 필수·지난 날�
 
   const ok = await send(A, '/걸음인증 23,000 제주 애월', { at: t });
   assert.match(line(ok, A), /: 1 ✅/);
-  assert.match(ok, /✈️ 제주 애월 23,000보 \(12\/16 걸음수 인증\)/);
+  assert.match(ok, new RegExp(`${A} 12/16\\(수\\) ✈️ 제주 애월 걸음수 23,000보`));
   const [l] = logs(A);
   assert.deepEqual([l.workout_type, l.duration_minutes, l.steps, l.place, l.workout_date], ['걸음수', 0, 23000, '제주 애월', '2026-12-16 21:00:00']);
 
@@ -802,4 +802,36 @@ test('챗봇 설정: 그룹 저장(새·수정·빈 줄 제외)·삭제, notice 
   await call('apiDeletePhraseGroup', g1);
   assert.deepEqual(await (await get(`?kind=phrase&group=${g1}`)).json(), { reply: null });
   assert.equal(app.raw.prepare('SELECT COUNT(*) AS n FROM phrases').get().n, 0);
+});
+
+test('등록 성공 답장: 이번에 등록된 기록만 회원별로 표시(부분 성공이면 성공한 사람만)', async () => {
+  const { send, reg } = setup();
+  const detail = (r) => r.split('\n').filter((l) => /\d+\/\d+\([일월화수목금토]\)/.test(l));
+  const both = await reg(A, '헬스', '70분', { when: '12/16 07:10', buddies: `@${B}` });
+  assert.deepEqual(detail(both), [`${A} 12/16(수) 07:10 헬스 1시간 10분`, `${B} 12/16(수) 07:10 헬스 1시간 10분`]);
+
+  // B 는 A 가 이미 함께 등록 → C 만 성공
+  const partial = await reg(C, '헬스', '70분', { when: '12/16 07:10', buddies: `@${B}` });
+  assert.deepEqual(detail(partial), [`${C} 12/16(수) 07:10 헬스 1시간 10분`]);
+  assert.match(partial, /이미 함께 등록했어요/);
+
+  const steps = await send(A, `/걸음인증 22,500 오사카 어제 @${B}`);
+  assert.deepEqual(detail(steps), [A, B].map((n) => `${n} 12/15(화) ✈️ 오사카 걸음수 22,500보`));
+});
+
+test('슈퍼패스 안내·확인: 아무것도 바꾸지 않고, 이번 달 사용 주차를 알려 준다(휴식주에도)', async () => {
+  const { app, send, reg } = setup();
+  const used = () => app.raw.prepare('SELECT COUNT(*) AS n FROM workout_records WHERE super_pass = 1').get().n;
+  await reg(A, '헬스', '70분');
+  assert.equal(await send(A, '/슈퍼패스'), `@${A}\n📋 슈퍼패스 사용법\n@${BOT.name} 를 멘션하고 / 명령을 보내요.\n\n/슈퍼패스확인 – 이번 달 슈퍼패스 사용 여부\n/슈퍼패스사용 – 이번 주 슈퍼패스 사용`);
+  assert.equal(await send(A, '/슈퍼패스확인'), `@${A}\n✅ 12월 슈퍼패스를 아직 안 썼어요.`);
+  assert.equal(used(), 0);
+
+  await send(A, '/슈퍼패스사용');
+  assert.equal(await send(A, '/슈퍼패스확인'), `@${A}\n🎫 12월 슈퍼패스는 12-3 주차에 사용했어요.`);
+  assert.equal(await send(B, '/슈퍼패스확인'), `@${B}\n✅ 12월 슈퍼패스를 아직 안 썼어요.`);
+
+  const rest = { at: at('2026-12-22 12:00:00') };
+  assert.match(await send(A, '/슈퍼패스확인', rest), /12-3 주차에 사용했어요/);
+  assert.match(await send(A, '/슈퍼패스사용', { at: rest.at + 61_000 }), /휴식주예요/);
 });

@@ -12,7 +12,8 @@ import { nowKst, num, rows, toDateString } from '../util.js';
 const RATE_LIMIT = 10; // 보낸 사람당 1분
 const ANY_WEEK = { start_date: '0000-01-01', end_date: '9999-12-31' }; // 날짜 표현을 주 밖이어도 읽어 내 거부 이유를 고른다
 const MIN_OK = { 러닝: [30, '30분'], 걷기: [60, '1시간'] }; // 회칙 인정 기준. 막지 않고 표시만
-const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 인증현황: 'status', 걸음인증: 'steps', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpass', 도움: 'help', help: 'help' };
+const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'status', 인증현황: 'status', 걸음인증: 'steps', 운동인증: 'register', 내기록: 'list', 인증취소: 'cancel', 인증수정: 'edit', 슈퍼패스: 'superpassHelp', 슈퍼패스확인: 'superpassCheck', 슈퍼패스사용: 'superpass', 도움: 'help', help: 'help' };
+const REST_WEEK_OK = ['superpassHelp', 'superpassCheck']; // 휴식주에도 답하는 읽기 전용 명령
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
@@ -46,6 +47,7 @@ const weekHeader = (week) => `${weekEmoji(week)} ${week.year}년 ${week.month}-$
 // 운동인증 폼 양식(라벨·순서·예시값) — R.help 안내와 R.formGuide 실패 예시가 같은 문자열을 쓴다.
 const stepsFormLines = (bot) => [`@${bot} /걸음인증`, '- 운동일시: 오늘', '- 걸음수: 23,000', '- 여행지: 제주', '- 운동버디: @민수'];
 const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분', '- 운동종류: 헬스', '- 운동시간: 70분', '- 운동버디: @민수'];
+const superPassLines = ['/슈퍼패스확인 – 이번 달 슈퍼패스 사용 여부', '/슈퍼패스사용 – 이번 주 슈퍼패스 사용'];
 
 const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
@@ -67,6 +69,9 @@ const R = {
   cancelOther: (bot) => `⚠️ 본인 인증만 취소할 수 있어요. @${bot} /인증취소`,
   superPassNoWork: '⚠️ 슈퍼패스는 이번 주 운동 1회 이상부터 쓸 수 있어요.',
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
+  superPassUnused: (w) => `✅ ${w.month}월 슈퍼패스를 아직 안 썼어요.`,
+  superPassUsedIn: (w, n) => `🎫 ${w.month}월 슈퍼패스는 ${w.month}-${n} 주차에 사용했어요.`,
+  superPassHelp: (bot) => ['📋 슈퍼패스 사용법', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...superPassLines].join('\n'),
   superPassReleased: 'ℹ️ 슈퍼패스도 함께 해제하고 인증을 취소했어요.',
   editKind: (bot) => `⚠️ 운동 인증과 걸음 인증은 서로 바꿀 수 없어요. @${bot} /인증취소 후 다시 인증해 주세요.`,
   buddyCanceled: (names) => `ℹ️ ${names}님 기록도 함께 취소했어요`,
@@ -91,7 +96,7 @@ const R = {
       '📌 그 밖의 명령',
       '/인증현황 – 이번 주 집계',
       '/내기록 – 내 기록·인증번호',
-      '/슈퍼패스 – 이번 주 슈퍼패스 사용',
+      ...superPassLines,
     ].join('\n'),
   stepsGuide: (bot) => ['⚠️ 걸음 인증 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...stepsFormLines(bot), '(여행지에서 2만보 이상, 하루 1회 · 그날 다른 운동 인증 없이)'].join('\n'),
   stepsBuddySkip: (names, d) => `ℹ️ ${names}님은 ${d} 에 이미 기록이 있어 제외했어요`,
@@ -212,6 +217,18 @@ export async function botNotice(db, kind, now = Date.now(), group = null) {
   return tally({ db, week, members: await getActiveMembers(db) }, new Map(), [R.weekEnd]);
 }
 
+/** 기록 한 건 표시(내기록·등록 성공 답장 공통). */
+function logText(l) {
+  const d = String(l.workout_date);
+  const day = `${md(d)}(${wdOf(d)})`;
+  if (l.steps != null) return `${day} ✈️ ${l.place ? `${l.place} ` : ''}걸음수 ${Number(l.steps).toLocaleString('en-US')}보`; // 시각·운동시간은 의미 없어 생략
+  const hhmm = d.slice(11, 16); // 날짜만인 레거시 기록은 '' → 운동시각 생략
+  const dur = hm(l.duration_minutes);
+  return `${day} ${hhmm ? hhmm + ' ' : ''}${l.workout_type}${dur ? ' ' + dur : ''}`;
+}
+
+const addedLines = ({ members }, added) => added.map((l) => `${members.find((m) => m.id === l.member_id)?.name ?? ''} ${logText(l)}`);
+
 async function run(db, ctx) {
   const { bot, message, posted } = ctx;
   const members = await getActiveMembers(db);
@@ -234,7 +251,6 @@ async function run(db, ctx) {
 
   const week = await getWeekByDate(db, posted);
   if (!week) fail(R.noWeek);
-  if (week.is_rest_week) fail(R.rest);
 
   const { names, rest } = stripMentions(message);
   const buddyNames = names.filter((n) => n !== bot.name);
@@ -245,6 +261,7 @@ async function run(db, ctx) {
   const nm = /^(\d+)번?$/.exec(words[0] ?? ''); // '취소 2' · '취소 2번' 둘 다
   const n = nm ? Number(nm[1]) : null;
   ctx.command = key && COMMANDS[key] ? COMMANDS[key] : 'unknown'; // 슬래시 없는 태그·모르는 명령은 모두 unknown
+  if (week.is_rest_week && !REST_WEEK_OK.includes(ctx.command)) fail(R.rest);
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
     case 'register':
@@ -252,13 +269,7 @@ async function run(db, ctx) {
       return register(W, form);
     case 'list': {
       const logs = await weekLogs(W, me.id);
-      const body = logs.length ? logs.map((l, i) => {
-        const d = String(l.workout_date);
-        if (l.steps != null) return `${i + 1}) ${md(d)}(${wdOf(d)}) ✈️ ${l.place ? `${l.place} ` : ''}걸음수 ${Number(l.steps).toLocaleString('en-US')}보`; // 시각·운동시간은 의미 없어 생략
-        const hhmm = d.slice(11, 16); // 날짜만인 레거시 기록은 '' → 운동시각 생략
-        const dur = hm(l.duration_minutes);
-        return `${i + 1}) ${md(d)}(${wdOf(d)}) ${hhmm ? hhmm + ' ' : ''}${l.workout_type}${dur ? ' ' + dur : ''}`;
-      }).join('\n') : '이번 주 기록이 없어요.';
+      const body = logs.length ? logs.map((l, i) => `${i + 1}) ${logText(l)}`).join('\n') : '이번 주 기록이 없어요.';
       return `${weekHeader(week)}\n\n${body}`; // @발신자 프리픽스가 이미 붙으므로 "님의 기록" 줄은 뺀다(중복)
     }
     case 'cancel':
@@ -267,6 +278,12 @@ async function run(db, ctx) {
       return cancel(W, n);
     case 'edit':
       return edit(W, n, (n === null ? words : words.slice(1)).join(' '), buddyNames);
+    case 'superpassHelp':
+      return R.superPassHelp(bot.name);
+    case 'superpassCheck': {
+      const used = await db.prepare('SELECT week_number FROM workout_records WHERE member_id = ? AND year = ? AND month = ? AND super_pass = 1 LIMIT 1').bind(me.id, week.year, week.month).first();
+      return used ? R.superPassUsedIn(week, used.week_number) : R.superPassUnused(week);
+    }
     case 'superpass':
       return superpass(W);
     case 'steps':
@@ -396,7 +413,7 @@ async function register(W, form) {
     const short = [...new Set(mine.filter((l) => MIN_OK[l.workout_type] && l.duration_minutes < MIN_OK[l.workout_type][0]).map((l) => `(${l.workout_type} ${MIN_OK[l.workout_type][1]} 미만)`))];
     marks.set(m.id, [' ✅', ...short].join(' '));
   }
-  const allNotes = [...notes, ...dupNote, ...buddyNote];
+  const allNotes = [...addedLines(W, added), ...notes, ...dupNote, ...buddyNote];
   const mineCount = added.filter((l) => l.member_id === me.id).length;
   if (mineCount > 1) allNotes.unshift(`✅ ${mineCount}회 등록`);
   return tally(W, marks, allNotes);
@@ -460,7 +477,7 @@ async function stepsCert(W, { stepsText, place: rawPlace, dateText, bad }, buddy
   ctx.logs = added.map((l) => ({ id: l.id, member_id: l.member_id, workout_type: l.workout_type, duration_minutes: l.duration_minutes, workout_date: l.workout_date }));
   if (!added.some((l) => l.member_id === me.id)) return [...notes, R.exists].join('\n');
   const marks = new Map(added.map((l) => [l.member_id, ' ✅']));
-  return tally(W, marks, [`✈️ ${place} ${steps.toLocaleString('en-US')}보 (${md(at)} 걸음수 인증)`, ...notes]);
+  return tally(W, marks, [...addedLines(W, added), ...notes]);
 }
 
 /** 이번 주 그 회원 기록, 번호 순(운동 일시 → created_at → rowid). */
