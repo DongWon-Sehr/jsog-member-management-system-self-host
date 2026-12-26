@@ -64,6 +64,7 @@ const guides = {
   status: () => ['/인증현황 – 이번 주 집계', '/내기록 – 내 기록·인증번호'],
   superpass: () => superPassLines,
 };
+const moreHelp = (bot) => `💡 전체 기능은 @${bot} /도움 을 보내 주세요.`;
 // 위에서부터 먼저 맞는 것('인증취소'·'걸음인증' 이 '인증' 보다 먼저)
 const TOPICS = [
   [/슈퍼|패스/, 'superpass'],
@@ -85,8 +86,9 @@ const R = {
   rest: '💤 이번 주는 휴식주예요.',
   minutes: () => `⚠️ 운동 시간을 찾지 못했어요. 예) - 운동시간: 70분`,
   type: (t) => `⚠️ 운동 종류를 모르겠어요: "${t}". 예) - 운동종류: 헬스`,
-  multi: '⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요',
+  multi: '⚠️ 운동시간은 합쳐서 하나만 적어 주세요. 예) - 운동시간: 70분',
   count: (bot) => `⚠️ 한 번에 하나씩 보내 주세요. 자세히는 @${bot} /도움`,
+  oneDay: '⚠️ 날짜는 하루만 적어 주세요. 인증은 한 번에 1회씩이에요.',
   range: (w) => `⚠️ 이번 주(${md(w.start_date)}~${md(w.end_date)}) 기록만 등록·수정할 수 있어요.`,
   closed: '⚠️ 지난주는 일요일 23:59:59 에 마감됐어요',
   exists: 'ℹ️ 이미 등록된 기록이에요.',
@@ -100,7 +102,7 @@ const R = {
   superPassUsed: '⚠️ 이번 달 슈퍼패스는 이미 사용했어요 (회원당 월 1회).',
   superPassUnused: (w) => `✅ ${w.month}월 슈퍼패스를 아직 안 썼어요.`,
   superPassUsedIn: (w, n) => `🎫 ${w.month}월 슈퍼패스는 ${w.month}-${n} 주차에 사용했어요.`,
-  superPassHelp: (bot) => ['📋 슈퍼패스 사용법', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...superPassLines].join('\n'),
+  superPassHelp: (bot) => ['📋 슈퍼패스 사용법', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...superPassLines, '', moreHelp(bot)].join('\n'),
   superPassReleased: 'ℹ️ 슈퍼패스도 함께 해제하고 인증을 취소했어요.',
   editKind: (bot) => `⚠️ 운동 인증과 걸음 인증은 서로 바꿀 수 없어요. @${bot} /인증취소 후 다시 인증해 주세요.`,
   buddyCanceled: (names) => `ℹ️ ${names}님 기록도 함께 취소했어요`,
@@ -126,7 +128,7 @@ const R = {
   weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪${SKIN}`,
   restStart: '💤 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.',
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
-  unknownTopic: (bot, topic) => ['❓ 알 수 없는 명령이에요. 혹시 이 명령인가요?', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...guides[topic](bot)].join('\n'),
+  unknownTopic: (bot, topic) => ['❓ 알 수 없는 명령이에요. 혹시 이 명령인가요?', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...guides[topic](bot), '', moreHelp(bot)].join('\n'),
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
   whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
 };
@@ -249,7 +251,8 @@ function logText(l) {
   return `${day} ${hhmm ? hhmm + ' ' : ''}${l.workout_type}${dur ? ' ' + dur : ''}`;
 }
 
-const addedLines = ({ members }, added) => added.map((l) => `${members.find((m) => m.id === l.member_id)?.name ?? ''} ${logText(l)}`);
+/** 등록된 기록 줄. 머리줄과 구분되게 빈 줄을 앞에 둔다. */
+const addedLines = ({ members }, added) => ['', ...added.map((l) => `✅ ${members.find((m) => m.id === l.member_id)?.name ?? ''} ${logText(l)}`)];
 
 async function run(db, ctx) {
   const { bot, message, posted } = ctx;
@@ -343,28 +346,28 @@ function nearestPastDT(time, ambiguous, posted) {
   return past[past.length - 1];
 }
 
-/** 날짜·시각 표현 → { rest, multi, dates: ['YYYY-MM-DD[ HH:mm:ss]'] }. 표현이 없으면 dates 는 빈 배열. 주 밖이면 실패 답장. */
+/** 날짜·시각 표현 → { rest, date: 'YYYY-MM-DD[ HH:mm:ss]' }. 표현이 없으면 date 는 null. 여러 요일('월수금')·주 밖이면 실패 답장. */
 function whenOf({ week, ctx }, text) {
   const { time, rest, ambiguous } = clockTime(text);
   const postedDate = ctx.posted.slice(0, 10);
-  const days = multiDayHints(rest, postedDate, week).map((d) => d.date); // 요일은 이번 주 안으로 고정
-  const hint = days.length ? null : dateHint(rest, postedDate, ANY_WEEK);
+  if (multiDayHints(rest, postedDate, week).length) fail(R.oneDay);
+  const hint = dateHint(rest, postedDate, ANY_WEEK);
   // 맨 시각(요일/날짜 힌트 없음): 지난 24시간 중 가장 가까운 과거 — 자정 넘어 전날 저녁 인증을 어제로 넘긴다.
-  if (!days.length && !hint && time) {
+  if (!hint && time) {
     const dt = nearestPastDT(time, ambiguous, ctx.posted);
     const d = dt.slice(0, 10);
     if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
     if (d < week.start_date || d > postedDate) fail(R.range(week));
-    return { rest, multi: false, dates: [dt] }; // dt 는 이미 ≤ posted
+    return { rest, date: dt }; // dt 는 이미 ≤ posted
   }
-  const dates = days.length ? days : hint ? [hint.date] : [];
-  const at = (d) => (ambiguous ? nearestPast(d, time, ctx.posted) : time); // 모호한 시각은 날짜별로 가까운 과거
-  for (const d of dates) {
-    if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
-    if (d < week.start_date || d > postedDate) fail(R.range(week));
-    if (time && `${d} ${at(d)}:00` > ctx.posted) fail(R.range(week)); // 오늘의 미래 시각 거부
-  }
-  return { rest, multi: days.length > 0, dates: dates.map((d) => (time ? `${d} ${at(d)}:00` : d)) };
+  if (!hint) return { rest, date: null };
+  const d = hint.date;
+  if (d < week.start_date && d >= addDays(week.start_date, -7)) fail(R.closed);
+  if (d < week.start_date || d > postedDate) fail(R.range(week));
+  if (!time) return { rest, date: d };
+  const dt = `${d} ${ambiguous ? nearestPast(d, time, ctx.posted) : time}:00`; // 모호한 시각은 가까운 과거
+  if (dt > ctx.posted) fail(R.range(week)); // 오늘의 미래 시각 거부
+  return { rest, date: dt };
 }
 
 async function register(W, form) {
@@ -390,20 +393,19 @@ async function register(W, form) {
   if (unknownBuddies.length) notes.push(R.buddyExcluded(unknownBuddies));
 
   const when = whenOf(W, whenText);
-  if (!when.dates.length && !NOW_RE.test(whenText)) fail(R.whenBad(W.bot)); // 일시를 적었는데 못 읽으면 실패('지금/방금' 류는 전송시각 의도이므로 유효)
+  if (!when.date && !NOW_RE.test(whenText)) fail(R.whenBad(W.bot)); // 일시를 적었는데 못 읽으면 실패('지금/방금' 류는 전송시각 의도이므로 유효)
   const parsed = parseWorkouts(workoutText);
+  // 운동시간 칸에 '30분, 40분'(둘째 부분에 종류가 없어 type 오류)·'30분, 요가 40분' 처럼 여러 개 적은 경우
+  if (parsed.items?.length > 1 || (parsed.error === 'type' && /[,/]/.test(form.dur))) fail(R.multi);
   if (parsed.error) fail(parseError(parsed, W.bot));
+  const [w] = parsed.items;
 
-  // 기록 키: 멱등 키(roomId+chatLogId) + 함께한 회원 id, 여러 날의 날짜, ',' 로 나눈 둘째 부분부터 #i
+  // 기록 키: 멱등 키(roomId+chatLogId) + 함께한 회원 id
   const targets = [me, ...buddies];
   const items = [];
-  for (const at of when.dates.length ? when.dates : [ctx.posted]) {
-    for (const [i, w] of parsed.items.entries()) {
-      for (const m of targets) {
-        const sourceKey = await sha256(`${ctx.base}${m === me ? '' : `\n${m.id}`}${when.multi ? `\n${at.slice(0, 10)}` : ''}${i ? `\n#${i}` : ''}`);
-        items.push({ memberId: m.id, workout_date: at, workout_type: w.type, duration_minutes: w.minutes, source_key: sourceKey });
-      }
-    }
+  for (const m of targets) {
+    const sourceKey = await sha256(`${ctx.base}${m === me ? '' : `\n${m.id}`}`);
+    items.push({ memberId: m.id, workout_date: when.date ?? ctx.posted, workout_type: w.type, duration_minutes: w.minutes, source_key: sourceKey });
   }
 
   // 함께 운동 이중 등록: 같은 종류 기록이 다른 사람의 봇 명령으로 3시간 안에 이미 들어갔으면 넣지 않는다
@@ -438,17 +440,15 @@ async function register(W, form) {
     marks.set(m.id, [' ✅', ...short].join(' '));
   }
   const allNotes = [...addedLines(W, added), ...notes, ...dupNote, ...buddyNote];
-  const mineCount = added.filter((l) => l.member_id === me.id).length;
-  if (mineCount > 1) allNotes.unshift(`✅ ${mineCount}회 등록`);
   return tally(W, marks, allNotes);
 }
 
 /** 걸음 인증 일시: 날짜 표현이 없으면 null, 오늘이면 전송시각, 지난 날짜는 그날 23:59(기존 수동 등록 방식). */
 function stepsAt(W, dateText) {
   if (!dateText) return null;
-  const { dates } = whenOf(W, dateText); // 주 범위·마감·미래 검사
-  if (!dates.length) fail(R.stepsGuide(W.bot));
-  const d = dates[0].slice(0, 10);
+  const { date } = whenOf(W, dateText); // 주 범위·마감·미래 검사
+  if (!date) fail(R.stepsGuide(W.bot));
+  const d = date.slice(0, 10);
   return d === W.ctx.posted.slice(0, 10) ? W.ctx.posted : `${d} 23:59:00`;
 }
 
@@ -554,7 +554,7 @@ async function cancel(W, n) {
   let ids = [target.id];
   let snaps = null;
   if (n === null) {
-    // 자기 명령으로 만든 기록이면 그 명령의 기록 전부(함께한 회원 몫·여러 부분·여러 날)
+    // 자기 명령으로 만든 기록이면 그 명령의 기록 전부(함께한 회원 몫. 2.11.2 전 기록은 여러 날도)
     const cmd = await db
       .prepare("SELECT logs FROM bot_commands WHERE member_id = ? AND command = 'register' AND EXISTS (SELECT 1 FROM json_each(logs) WHERE json_extract(value, '$.id') = ?)")
       .bind(me.id, target.id)
@@ -592,7 +592,6 @@ async function edit(W, n, body, buddyNames) {
   if (buddyNames.length) fail(R.editOne(W.bot));
   const target = await pickLog(W, n);
   const when = whenOf(W, body);
-  if (when.multi) fail(R.editOne(W.bot));
   const words = when.rest.trim().split(/\s+/).filter(Boolean);
   const stepsWord = words.find((w) => /^[\d,]{4,}(보|걸음)?$/.test(w));
   if (target.steps != null && !stepsWord) fail(parseWorkouts(when.rest).error ? R.stepsGuide(W.bot) : R.editKind(W.bot));
@@ -603,7 +602,7 @@ async function edit(W, n, body, buddyNames) {
     const steps = stepsOf(stepsWord.replace(/걸음$/, ''));
     if (steps < MIN_STEPS) fail(R.stepsLow(steps));
     const place = words.filter((w) => w !== stepsWord && !STEPS_DATE_RE.test(w)).join(' ') || target.place;
-    const at = when.dates.length ? stepsAt(W, body) : target.workout_date;
+    const at = when.date ? stepsAt(W, body) : target.workout_date;
     update = { id: target.id, workout_date: at, steps, place };
   } else {
     const parsed = parseWorkouts(when.rest);
@@ -611,7 +610,7 @@ async function edit(W, n, body, buddyNames) {
     if (parsed.items.length > 1) fail(R.editOne(W.bot));
     const [{ type, minutes }] = parsed.items;
     // 날짜 표현이 없으면 원래 운동 일시를 그대로 둔다
-    update = { id: target.id, workout_date: when.dates[0] ?? target.workout_date, workout_type: type, duration_minutes: minutes };
+    update = { id: target.id, workout_date: when.date ?? target.workout_date, workout_type: type, duration_minutes: minutes };
   }
   await saveLogs(W, new Map([[W.me.id, { updates: [update], deletes: [] }]]));
   return tally(W, new Map([[W.me.id, ' ✅']]));
