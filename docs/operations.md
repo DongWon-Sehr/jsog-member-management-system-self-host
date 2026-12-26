@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구·인증봇 운영 절차  
-**버전:** Draft 0.9  
-**최근작성일:** 2026.12.26 19:14:51  
+**버전:** Draft 0.10  
+**최근작성일:** 2026.12.26 19:18:56  
 **관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md) · [kakao-bot.md](./kakao-bot.md)
 
 ## 1. 카카오 로그인 설정 (developers.kakao.com)
@@ -96,10 +96,10 @@ GitHub environment `prod` 에 둘 값:
    ```bash
    curl -sS -X POST "$APP_ORIGIN/api/bot/command" \
      -H "Authorization: Bearer $JSOG_BOT_TOKEN" -H 'Content-Type: application/json' \
-     -d "{\"roomId\":\"<방 chat_id>\",\"chatLogId\":\"$(date +%s)\",\"threadId\":0,\"senderKey\":\"test-key\",\"senderName\":\"<회원 이름>\",\"text\":\"@$JSOG_BOT_NAME 현황\",\"postedAt\":$(date +%s)000}"
+     -d "{\"roomId\":\"<방 chat_id>\",\"chatLogId\":\"$(date +%s)\",\"threadId\":0,\"senderKey\":\"test-key\",\"senderName\":\"<회원 이름>\",\"text\":\"@$JSOG_BOT_NAME /인증현황\",\"postedAt\":$(date +%s)000}"
    ```
 
-   `{"reply":"💨 …"}` 가 오면 된다. `404` 면 `JSOG_BOT_TOKEN` 이 비어 있고, `401` 이면 토큰이 다르다. `현황` 은 아무것도 바꾸지 않는다. 처음엔 `senderName` 이 회원 이름과 정확히 같아야 매칭된다(그 뒤로는 `senderKey` 로 식별).
+   `{"reply":"@<회원 이름>\n… 주차 …"}` 처럼 이번 주 집계표(휴식주면 휴식주 안내)가 오면 된다. `404` 면 `JSOG_BOT_TOKEN` 이 비어 있고, `401` 이면 토큰이 다르다. `/인증현황` 은 아무것도 바꾸지 않는다. 처음엔 `senderName` 이 회원 이름과 정확히 같아야 매칭된다(그 뒤로는 `senderKey` 로 식별).
 4. 봇 앱에 같은 주소·토큰을 넣는다.
 
 ### 토큰 바꾸기
