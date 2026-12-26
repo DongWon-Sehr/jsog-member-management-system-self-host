@@ -49,6 +49,35 @@ const stepsFormLines = (bot) => [`@${bot} /걸음인증`, '- 운동일시: 오�
 const formLines = (bot) => [`@${bot} /운동인증`, '- 운동일시: 8시40분', '- 운동종류: 헬스', '- 운동시간: 70분', '- 운동버디: @민수'];
 const superPassLines = ['/슈퍼패스확인 – 이번 달 슈퍼패스 사용 여부', '/슈퍼패스사용 – 이번 주 슈퍼패스 사용'];
 
+// 명령별 안내. /도움 은 전부, 비슷하게 친 명령은 해당하는 것만 보여 준다.
+const guides = {
+  register: (bot) => ['🏋️ 운동 인증 · 복사해서 보내기', ...formLines(bot)],
+  steps: (bot) => ['🚶 걸음 인증 · 여행지 2만보 이상 · 복사해서 보내기', ...stepsFormLines(bot)],
+  edit: (bot) => [
+    '✏️ 기록 고치기 · 인증번호는 /내기록 에서',
+    `@${bot} /인증수정 [인증번호] [운동일시] [운동종류 또는 여행지] [운동시간 또는 걸음수]`,
+    `예) @${bot} /인증수정 2 어제 요가 60분`,
+    `예) @${bot} /인증수정 3 제주 25,000`,
+    `@${bot} /인증취소 [인증번호]`,
+    '(인증번호·운동일시는 빼도 돼요. 인증번호가 없으면 가장 최근 인증이 수정·취소돼요)',
+  ],
+  status: () => ['/인증현황 – 이번 주 집계', '/내기록 – 내 기록·인증번호'],
+  superpass: () => superPassLines,
+};
+// 위에서부터 먼저 맞는 것('인증취소'·'걸음인증' 이 '인증' 보다 먼저)
+const TOPICS = [
+  [/슈퍼|패스/, 'superpass'],
+  [/수정|취소|삭제|변경/, 'edit'],
+  [/걸음|만보/, 'steps'],
+  [/현황|집계|기록|내역/, 'status'],
+  [/운동|인증/, 'register'],
+];
+/** 모르는 명령의 첫 두 낱말('/인증 취소' 처럼 띄어 쓴 것도)로 어떤 안내를 줄지 짐작한다. '헬스 70분' 처럼 운동으로 읽히면 운동 인증. 모르겠으면 undefined. */
+const guessTopic = (text) => {
+  const head = text.trim().split(/\s+/).slice(0, 2).join('');
+  return TOPICS.find(([re]) => re.test(head))?.[1] ?? (parseWorkouts(text.replace(/^\s*\//, '')).error ? undefined : 'register');
+};
+
 const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
@@ -80,22 +109,14 @@ const R = {
       '📋 인증봇 사용법',
       `@${bot} 를 멘션하고 / 명령을 보내요.`,
       '',
-      '🏋️ 운동 인증 · 복사해서 보내기',
-      ...formLines(bot),
+      ...guides.register(bot),
       '',
-      '🚶 걸음 인증 · 여행지 2만보 이상 · 복사해서 보내기',
-      ...stepsFormLines(bot),
+      ...guides.steps(bot),
       '',
-      '✏️ 기록 고치기 · 인증번호는 /내기록 에서',
-      `@${bot} /인증수정 [인증번호] [운동일시] [운동종류 또는 여행지] [운동시간 또는 걸음수]`,
-      `예) @${bot} /인증수정 2 어제 요가 60분`,
-      `예) @${bot} /인증수정 3 제주 25,000`,
-      `@${bot} /인증취소 [인증번호]`,
-      '(인증번호·운동일시는 빼도 돼요. 인증번호가 없으면 가장 최근 인증이 수정·취소돼요)',
+      ...guides.edit(bot),
       '',
       '📌 그 밖의 명령',
-      '/인증현황 – 이번 주 집계',
-      '/내기록 – 내 기록·인증번호',
+      ...guides.status(),
       ...superPassLines,
     ].join('\n'),
   stepsGuide: (bot) => ['⚠️ 걸음 인증 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...stepsFormLines(bot), '(여행지에서 2만보 이상, 하루 1회 · 그날 다른 운동 인증 없이)'].join('\n'),
@@ -105,6 +126,7 @@ const R = {
   weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪${SKIN}`,
   restStart: '💤 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.',
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
+  unknownTopic: (bot, topic) => ['❓ 알 수 없는 명령이에요. 혹시 이 명령인가요?', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...guides[topic](bot)].join('\n'),
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
   whenBad: (bot) => `⏱️ 운동일시를 못 읽었어요. (예: 8시40분, 20:40, 지금)\n\n${R.formGuide(bot)}`,
 };
@@ -292,8 +314,10 @@ async function run(db, ctx) {
       return tally(W);
     case 'help':
       return R.help(bot.name);
-    default: // 'unknown': 슬래시 없는 태그·모르는 명령
-      return R.unknown(bot.name);
+    default: { // 'unknown': 슬래시 없는 태그·모르는 명령
+      const topic = guessTopic(rest);
+      return topic ? R.unknownTopic(bot.name, topic) : R.unknown(bot.name);
+    }
   }
 }
 
