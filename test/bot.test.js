@@ -105,10 +105,10 @@ test('슬래시 필수: 슬래시 없는 태그/폼/인라인·모르는 명령�
     r.includes('- 운동시간:');
 
   // 슬래시 없는 인라인 → unknown(등록 안 됨)
-  assert.ok(hasList(await send(A, '헬스 70분', { at: at('2026-12-16 09:00:00') })));
+  assert.match(await send(A, '헬스 70분', { at: at('2026-12-16 09:00:00') }), /혹시 이 명령인가요.*🏋️/s);
   assert.equal(count(A), 0);
   // 슬래시 없는 구조화 폼 → unknown(등록 안 됨)
-  assert.ok(hasList(await send(A, '운동인증\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 09:30:00') })));
+  assert.match(await send(A, '운동인증\n- 운동종류: 헬스\n- 운동시간: 70분', { at: at('2026-12-16 09:30:00') }), /혹시 이 명령인가요.*🏋️/s);
   assert.equal(count(A), 0);
   // 모르는 슬래시 명령 → unknown
   assert.ok(hasList(await send(A, '/아무거나')));
@@ -834,4 +834,26 @@ test('슈퍼패스 안내·확인: 아무것도 바꾸지 않고, 이번 달 사
   const rest = { at: at('2026-12-22 12:00:00') };
   assert.match(await send(A, '/슈퍼패스확인', rest), /12-3 주차에 사용했어요/);
   assert.match(await send(A, '/슈퍼패스사용', { at: rest.at + 61_000 }), /휴식주예요/);
+});
+
+test('비슷하게 친 명령은 해당 명령 안내만, 전혀 모르겠으면 /도움 전체', async () => {
+  const { send, count } = setup();
+  const MARKS = { register: '🏋️', steps: '🚶', edit: '✏️', status: '/인증현황 –', superpass: '/슈퍼패스사용 –' };
+  const shown = (r) => Object.keys(MARKS).filter((k) => r.includes(MARKS[k])).join();
+  const cases = {
+    register: ['/운동', '/인증', '/운동인중', '운동인증', '헬스 70분', '/헬스 70분'],
+    steps: ['/걸음', '걸음인증 23,000 제주', '/만보인증'],
+    edit: ['/인증 취소', '/기록수정', '/삭제 2', '취소'],
+    status: ['/내 기록', '/기록', '/집계', '현황'],
+    superpass: ['/슈퍼 패스', '/슈퍼페스', '슈퍼패스 썼나?'],
+  };
+  for (const [topic, texts] of Object.entries(cases)) {
+    for (const text of texts) {
+      const r = await send(A, text);
+      assert.equal(shown(r), topic, text);
+      assert.match(r, /^@[^\n]+\n❓ 알 수 없는 명령이에요\. 혹시 이 명령인가요\?\n/);
+    }
+  }
+  for (const text of ['/아무거나', '안녕', '']) assert.equal(shown(await send(A, text)), Object.keys(MARKS).join(), text);
+  assert.equal(count(A), 0); // 안내만 하고 아무것도 실행하지 않는다
 });
