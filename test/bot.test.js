@@ -133,7 +133,7 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), 접두어 붙은 �
   const reply = await reg(A, '헬스', '70분', { at: at('2026-12-16 07:10:05') });
   assert.equal(count(A), 1);
   assert.deepEqual(app.raw.prepare('SELECT workout_date, workout_type, duration_minutes FROM workout_logs WHERE member_id = ?').all(ids[A]).map((l) => [l.workout_date, l.workout_type, l.duration_minutes]), [['2026-12-16 07:10:05', '헬스', 70]]);
-  assert.ok(reply.startsWith(`@${A}\n${E3} 2026년 12-3 주차 (12/14-12/20)\n${A} 12/16(수) 07:10 헬스 1시간 10분\n\n`)); // 헤더 → 등록된 기록 → 빈 줄 → 회원 줄(명령 안내 푸터 제거)
+  assert.ok(reply.startsWith(`@${A}\n${E3} 2026년 12-3 주차 (12/14-12/20)\n\n✅ ${A} 12/16(수) 07:10 헬스 1시간 10분\n\n`)); // 헤더 → 빈 줄 → 등록된 기록 → 빈 줄 → 회원 줄(명령 안내 푸터 제거)
   assert.equal(line(reply, A), `${A} : 1 ✅`);
   assert.equal(line(reply, B), `${B} :`);
   const members = [A, B, C].map((name) => ({ id: ids[name], name }));
@@ -152,7 +152,7 @@ test('등록: 횟수 +1, 집계표(✅ 위치, 0 은 빈칸), 접두어 붙은 �
   assert.ok(help.includes('/운동인증') && help.includes('/내기록') && help.includes('/슈퍼패스'));
 });
 
-test('파싱: + 는 1회, 구분 없는 여러 운동·횟수·모르는 종류·시간 없음은 실패, 시각·여러 날', async () => {
+test('파싱: + 는 1회, 구분 없는 여러 운동·횟수·모르는 종류·시간 없음·여러 날은 실패, 시각', async () => {
   const { reg, logs, count } = setup();
   assert.match(await reg(A, '웨이트+트레드밀', '90분'), /✅/);
   assert.deepEqual(logs(A).map((l) => [l.workout_type, l.duration_minutes]), [['헬스', 90]]);
@@ -163,7 +163,7 @@ test('파싱: + 는 1회, 구분 없는 여러 운동·횟수·모르는 종류�
   assert.deepEqual(logs(B).map((l) => [l.workout_type, l.duration_minutes]).sort(), [['러닝', 30], ['요가', 60]]);
   assert.equal(count(B), 2);
 
-  assert.equal(await reg(C, '클밍 2시간 춤', '3시간'), `@${C}\n⚠️ 운동이 여러 개면 + (1회) 또는 , (각각) 로 구분해 주세요`);
+  assert.equal(await reg(C, '클밍 2시간 춤', '3시간'), `@${C}\n⚠️ 운동시간은 합쳐서 하나만 적어 주세요. 예) - 운동시간: 70분`);
   assert.equal(await reg(C, '요가', '2번'), `@${C}\n⚠️ 한 번에 하나씩 보내 주세요. 자세히는 @인증봇 /도움`);
   assert.match(await reg(C, '뜨개질', '60분'), /^@[^\n]+\n⚠️ 운동 종류를 모르겠어요: "뜨개질 60분"/);
   assert.match(await reg(C, '헬스', '많이'), /^@[^\n]+\n⚠️ 운동 시간을 찾지 못했어요/);
@@ -178,8 +178,12 @@ test('파싱: + 는 1회, 구분 없는 여러 운동·횟수·모르는 종류�
   assert.equal(count(B), 3);
 
   const { reg: reg2, logs: logs2 } = setup();
-  await reg2(A, '헬스', '50분', { when: '월화', at: at('2026-12-16 21:00:00') });
-  assert.deepEqual(logs2(A).map((l) => l.workout_date), ['2026-12-14', '2026-12-15']);
+  const oneDay = `@${A}\n⚠️ 날짜는 하루만 적어 주세요. 인증은 한 번에 1회씩이에요.`;
+  for (const when of ['월화', '월화 7시', '월수금']) assert.equal(await reg2(A, '헬스', '50분', { when, at: at('2026-12-16 21:00:00') }), oneDay);
+  for (const dur of ['30분, 40분', '30분/40분', '30분 40분', '30분, 요가 40분']) assert.equal(await reg2(A, '헬스, 러닝', dur), `@${A}\n⚠️ 운동시간은 합쳐서 하나만 적어 주세요. 예) - 운동시간: 70분`, dur);
+  assert.equal(logs2(A).length, 0);
+  await reg2(A, '헬스, 러닝', '30분+40분'); // + 는 합쳐서 1회
+  assert.deepEqual(logs2(A).map((l) => [l.workout_type, l.duration_minutes]), [['헬스', 70]]);
 });
 
 test('구조화 인증 폼: 종류 여러 개여도 1회(처음 종류), 운동버디 @멘션 함께 등록', async () => {
@@ -380,8 +384,6 @@ test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" �
   assert.equal(await reg(B, '헬스', '70분', { when: '12/1' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   assert.equal(await reg(B, '헬스', '70분', { when: '12/19' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`); // 미래
   // 맨 시각은 오늘 미래면 어제로 넘어가므로(지난 24h 과거) 더는 거부하지 않는다 — 자정 케이스 테스트에서 검증.
-  // 수요일 월수금: 금(미래)은 지난주 마감이 아니라 범위 안내
-  assert.equal(await reg(B, '헬스', '50분', { when: '월수금', at: at('2026-12-16 21:00:00') }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   assert.equal(count(B), 0);
   assert.equal(await reg(B, '헬스', '70분', { at: at('2027-03-01 12:00:00') }), `@${B}\n⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.`);
 
@@ -808,22 +810,22 @@ test('등록 성공 답장: 이번에 등록된 기록만 회원별로 표시(�
   const { send, reg } = setup();
   const detail = (r) => r.split('\n').filter((l) => /\d+\/\d+\([일월화수목금토]\)/.test(l));
   const both = await reg(A, '헬스', '70분', { when: '12/16 07:10', buddies: `@${B}` });
-  assert.deepEqual(detail(both), [`${A} 12/16(수) 07:10 헬스 1시간 10분`, `${B} 12/16(수) 07:10 헬스 1시간 10분`]);
+  assert.deepEqual(detail(both), [`✅ ${A} 12/16(수) 07:10 헬스 1시간 10분`, `✅ ${B} 12/16(수) 07:10 헬스 1시간 10분`]);
 
   // B 는 A 가 이미 함께 등록 → C 만 성공
   const partial = await reg(C, '헬스', '70분', { when: '12/16 07:10', buddies: `@${B}` });
-  assert.deepEqual(detail(partial), [`${C} 12/16(수) 07:10 헬스 1시간 10분`]);
+  assert.deepEqual(detail(partial), [`✅ ${C} 12/16(수) 07:10 헬스 1시간 10분`]);
   assert.match(partial, /이미 함께 등록했어요/);
 
   const steps = await send(A, `/걸음인증 22,500 오사카 어제 @${B}`);
-  assert.deepEqual(detail(steps), [A, B].map((n) => `${n} 12/15(화) ✈️ 오사카 걸음수 22,500보`));
+  assert.deepEqual(detail(steps), [A, B].map((n) => `✅ ${n} 12/15(화) ✈️ 오사카 걸음수 22,500보`));
 });
 
 test('슈퍼패스 안내·확인: 아무것도 바꾸지 않고, 이번 달 사용 주차를 알려 준다(휴식주에도)', async () => {
   const { app, send, reg } = setup();
   const used = () => app.raw.prepare('SELECT COUNT(*) AS n FROM workout_records WHERE super_pass = 1').get().n;
   await reg(A, '헬스', '70분');
-  assert.equal(await send(A, '/슈퍼패스'), `@${A}\n📋 슈퍼패스 사용법\n@${BOT.name} 를 멘션하고 / 명령을 보내요.\n\n/슈퍼패스확인 – 이번 달 슈퍼패스 사용 여부\n/슈퍼패스사용 – 이번 주 슈퍼패스 사용`);
+  assert.equal(await send(A, '/슈퍼패스'), `@${A}\n📋 슈퍼패스 사용법\n@${BOT.name} 를 멘션하고 / 명령을 보내요.\n\n/슈퍼패스확인 – 이번 달 슈퍼패스 사용 여부\n/슈퍼패스사용 – 이번 주 슈퍼패스 사용\n\n💡 전체 기능은 @${BOT.name} /도움 을 보내 주세요.`);
   assert.equal(await send(A, '/슈퍼패스확인'), `@${A}\n✅ 12월 슈퍼패스를 아직 안 썼어요.`);
   assert.equal(used(), 0);
 
@@ -852,6 +854,7 @@ test('비슷하게 친 명령은 해당 명령 안내만, 전혀 모르겠으면
       const r = await send(A, text);
       assert.equal(shown(r), topic, text);
       assert.match(r, /^@[^\n]+\n❓ 알 수 없는 명령이에요\. 혹시 이 명령인가요\?\n/);
+      assert.ok(r.endsWith(`\n\n💡 전체 기능은 @${BOT.name} /도움 을 보내 주세요.`), text);
     }
   }
   for (const text of ['/아무거나', '안녕', '']) assert.equal(shown(await send(A, text)), Object.keys(MARKS).join(), text);
