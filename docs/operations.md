@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 카카오 로그인 설정·로컬 개발·시딩·배포·복구·인증봇 운영 절차  
-**버전:** Draft 0.8  
-**최근작성일:** 2026.12.19 12:45:48  
+**버전:** Draft 0.9  
+**최근작성일:** 2026.12.26 19:14:51  
 **관련 문서:** [README](../README.md) · [CHANGELOG.md](./CHANGELOG.md) · [kakao-bot.md](./kakao-bot.md)
 
 ## 1. 카카오 로그인 설정 (developers.kakao.com)
@@ -85,7 +85,7 @@ GitHub environment `prod` 에 둘 값:
 
 ## 6. 인증봇
 
-단톡방에서 `@인증봇 헬스 70분` 처럼 멘션하면 봇 폰이 `POST /api/bot/command` 로 넘기고, 서버가 운동 기록을 등록·수정·취소한 뒤 집계표를 답장으로 돌려준다(2.4.0, 개발 중). 명령·규칙·API 는 [kakao-bot.md](./kakao-bot.md).
+단톡방에서 `@인증봇 /운동인증` 양식처럼 멘션과 `/` 명령을 보내면 봇 폰이 `POST /api/bot/command` 로 넘기고, 서버가 운동 기록을 등록·수정·취소한 뒤 집계표를 답장으로 돌려준다(2.4.0~). 명령·규칙·API 는 [kakao-bot.md](./kakao-bot.md).
 
 ### 켜기
 
