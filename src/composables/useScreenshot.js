@@ -1,4 +1,4 @@
-import { ref } from 'vue';
+import { nextTick, ref } from 'vue';
 
 const SNAPDOM_URL = 'https://cdn.jsdelivr.net/npm/@zumer/snapdom@2.24.1/dist/snapdom.mjs';
 
@@ -32,7 +32,9 @@ export function useScreenshot() {
   const SCALE = 2;
   const PAGE_BG = '#f9fafb';
   const SEGMENT_GAP = 24;
-  const CAPTURE_WIDTH = 1024; // lg breakpoint: where the PC (multi-column / table) layout kicks in
+  const CAPTURE_WIDTH = 1280; // xl breakpoint = max-w-7xl: from here on the PC layout no longer changes with width
+  // At fractional browser zoom the SVG clone rasterizes text wider and re-wraps lines
+  const NO_WRAP_CSS = '.capturing, .capturing * { flex-wrap: nowrap !important; white-space: nowrap !important; }';
 
   // Stitch the per-segment canvases vertically onto one centered canvas, as a PNG blob.
   const composite = (canvases) => {
@@ -55,9 +57,8 @@ export function useScreenshot() {
 
   // Capture the live elements as they sit on the page (used on PC-width screens).
   const captureInPlace = async (targets, snapdom) => {
-    // At fractional browser zoom the SVG clone rasterizes text wider and re-wraps lines
     const noWrapLock = document.createElement('style');
-    noWrapLock.textContent = '.capturing, .capturing * { flex-wrap: nowrap !important; white-space: nowrap !important; }';
+    noWrapLock.textContent = NO_WRAP_CSS;
     document.head.appendChild(noWrapLock);
     targets.forEach(t => t.element.classList.add('capturing'));
     try {
@@ -74,13 +75,13 @@ export function useScreenshot() {
   };
 
   // snapdom must run inside the iframe: called from the parent it reads the wrong window's
-  // computed styles and captures blank. This module snapshots each body child in-frame.
+  // computed styles and captures blank. This module snapshots each .capturing clone in-frame.
   const IFRAME_SNAPSHOT = `
     import { snapdom } from '${SNAPDOM_URL}';
     (async () => {
       try {
         const urls = [];
-        for (const el of [...document.body.children]) {
+        for (const el of document.querySelectorAll('.capturing')) {
           const r = await snapdom(el, { backgroundColor: el.dataset.bg || '${PAGE_BG}', scale: ${SCALE}, embedFonts: true, iconFonts: [/phosphor/i] });
           urls.push((await r.toCanvas()).toDataURL('image/png'));
         }
@@ -89,9 +90,25 @@ export function useScreenshot() {
     })();
   `;
 
+  // The live chart redrawn at the size of its box in the PC layout.
+  const chartImage = (canvas, box) => {
+    const chart = window.Chart?.getChart(canvas);
+    if (!chart) return canvas.toDataURL('image/png');
+    const { type, data, options } = chart.config;
+    const pc = document.createElement('canvas');
+    pc.width = box.clientWidth;
+    pc.height = box.clientHeight;
+    const copy = new window.Chart(pc, {
+      type,
+      data: { labels: [...data.labels], datasets: data.datasets.map(d => ({ ...d, data: [...d.data] })) },
+      options: { ...options, responsive: false, animation: false, devicePixelRatio: SCALE },
+    });
+    try { return copy.toBase64Image(); } finally { copy.destroy(); }
+  };
+
   // Render clones in an off-screen iframe sized to PC width so Tailwind's md:/lg: media queries
   // fire (they key off the iframe's own viewport), then snapshot the PC layout from inside it.
-  // Canvases don't survive cloneNode, so each is swapped for a snapshot <img>.
+  // Canvases don't survive copying, so each is swapped for an <img> of the chart redrawn at PC size.
   const capturePcView = async (targets) => {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
@@ -99,6 +116,10 @@ export function useScreenshot() {
     document.body.appendChild(iframe);
     try {
       const idoc = iframe.contentDocument;
+      // about:blank is quirks mode, which shifts line heights and icons
+      idoc.open();
+      idoc.write('<!DOCTYPE html><html><head></head><body></body></html>');
+      idoc.close();
       // The Tailwind Play CDN injects a <style> with every used class incl. its media-query
       // variants; cloning head styles/links carries the PC rules and (cross-origin) fonts.
       document.querySelectorAll('style, link[rel="stylesheet"]').forEach(n => idoc.head.appendChild(n.cloneNode(true)));
@@ -111,26 +132,43 @@ export function useScreenshot() {
         try { for (const rule of sheet.cssRules) css += rule.cssText + '\n'; } catch { continue; }
         if (css) { const s = idoc.createElement('style'); s.textContent = css; idoc.head.appendChild(s); }
       }
+      const noWrap = idoc.createElement('style');
+      noWrap.textContent = NO_WRAP_CSS;
+      idoc.head.appendChild(noWrap);
       idoc.body.style.cssText = `margin:0;width:${CAPTURE_WIDTH}px;background:${PAGE_BG}`;
 
+      const charts = [];
       targets.forEach(t => {
-        const clone = t.element.cloneNode(true);
+        // importNode, not cloneNode: nodes must belong to the iframe or snapdom's instanceof checks miss selects and inputs
+        const clone = idoc.importNode(t.element, true);
         const origCanvases = t.element.querySelectorAll('canvas');
         clone.querySelectorAll('canvas').forEach((cc, i) => {
-          const oc = origCanvases[i];
-          if (!oc || !oc.width) return;
           const img = idoc.createElement('img');
-          try { img.src = oc.toDataURL('image/png'); } catch { return; }
-          img.style.cssText = `max-width:100%;width:${oc.clientWidth || oc.width}px;height:auto`;
+          img.style.display = 'none'; // must not stretch its box before the box is measured
           cc.replaceWith(img);
+          if (origCanvases[i].width) charts.push({ canvas: origCanvases[i], img });
         });
+        // Copying drops the live selection (e.g. the chosen week)
+        const origSelects = t.element.querySelectorAll('select');
+        clone.querySelectorAll('select').forEach((s, i) => { s.selectedIndex = origSelects[i].selectedIndex; });
         clone.removeAttribute('id');
+        clone.classList.add('capturing');
         if (t.bg) clone.dataset.bg = t.bg;
-        idoc.body.appendChild(clone);
+        // The parent's own classes carry the page margins and max width
+        const parent = idoc.importNode(t.element.parentElement, false);
+        parent.appendChild(clone);
+        idoc.body.appendChild(parent);
       });
 
       await nextFrame();
       if (idoc.fonts && idoc.fonts.ready) await idoc.fonts.ready.catch(() => {});
+      for (const { canvas, img } of charts) {
+        const box = img.parentElement;
+        const { clientWidth, clientHeight } = box;
+        img.src = chartImage(canvas, box);
+        img.style.cssText = `display:block;max-width:none;width:${clientWidth}px;height:${clientHeight}px`;
+      }
+      await Promise.all(charts.map(({ img }) => img.decode()));
 
       const win = iframe.contentWindow;
       const dataUrls = await new Promise((resolve, reject) => {
@@ -174,6 +212,7 @@ export function useScreenshot() {
     if (targets.length === 0 || isCapturing.value) return;
     isCapturing.value = true;
     try {
+      await nextTick(); // let views re-render for capture (e.g. expanded dashboard rankings)
       const snapdom = await loadSnapdom();
       let blob = null;
       if (window.innerWidth < CAPTURE_WIDTH) {

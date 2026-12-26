@@ -119,7 +119,7 @@
             </div>
           </div>
           
-          <button v-if="weeklyRanking.length > 3" @click="showAllWeeklyRanking = !showAllWeeklyRanking" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm flex items-center justify-center gap-2">
+          <button v-if="weeklyRanking.length > 3 && !isCapturing" @click="showAllWeeklyRanking = !showAllWeeklyRanking" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm flex items-center justify-center gap-2">
             <span>{{ showAllWeeklyRanking ? '전체 랭킹 접기' : '전체 랭킹 더보기' }}</span>
             <i class="ph-bold" :class="showAllWeeklyRanking ? 'ph-caret-up' : 'ph-caret-down'"></i>
           </button>
@@ -155,7 +155,7 @@
             </div>
           </div>
           
-          <button v-if="quarterlyRanking.length > 3" @click="showAllQuarterlyRanking = !showAllQuarterlyRanking" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm flex items-center justify-center gap-2">
+          <button v-if="quarterlyRanking.length > 3 && !isCapturing" @click="showAllQuarterlyRanking = !showAllQuarterlyRanking" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm flex items-center justify-center gap-2">
             <span>{{ showAllQuarterlyRanking ? '전체 랭킹 접기' : '전체 랭킹 더보기' }}</span>
             <i class="ph-bold" :class="showAllQuarterlyRanking ? 'ph-caret-up' : 'ph-caret-down'"></i>
           </button>
@@ -230,6 +230,7 @@ import { useScreenshot } from '../composables/useScreenshot';
 
 const { dashboardSummary, currentView, weeks, workoutRecords, members, activeMembers, membersOfWeek, hasJoinedBy, workoutLogs, selectedWeekId } = useStore();
 const isRefreshing = ref(false);
+const { captureElement, isCapturing } = useScreenshot();
 
 const showAllWeeklyRanking = ref(false);
 const showAllQuarterlyRanking = ref(false);
@@ -326,7 +327,7 @@ const weeklyRanking = computed(() => {
 });
 
 const visibleWeeklyRanking = computed(() => {
-  if (showAllWeeklyRanking.value) {
+  if (showAllWeeklyRanking.value || isCapturing.value) {
     return weeklyRanking.value;
   }
   return weeklyRanking.value.filter(item => item.rank <= 3);
@@ -387,7 +388,7 @@ const quarterlyRanking = computed(() => {
 });
 
 const visibleQuarterlyRanking = computed(() => {
-  if (showAllQuarterlyRanking.value) {
+  if (showAllQuarterlyRanking.value || isCapturing.value) {
     return quarterlyRanking.value;
   }
   return quarterlyRanking.value.filter(item => item.rank <= 3);
@@ -412,7 +413,6 @@ const goToWorkoutRecords = () => {
   currentView.value = 'WorkoutRecords';
 };
 
-const { captureElement } = useScreenshot();
 const takeScreenshot = () => captureElement(
   [{ id: 'gnb-capture', bg: '#ffffff' }, { id: 'dashboard-page' }],
   `jsog_dashboard_${selectedWeekLabel.value.replace(/ /g, '_')}.png`
