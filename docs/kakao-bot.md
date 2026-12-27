@@ -2,8 +2,8 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 기능 명세(단톡방 인증봇: 멘션 명령 → 운동 기록 등록·수정·취소 + 집계표 답장)  
-**버전:** Draft 0.34  
-**최근작성일:** 2026.12.28 00:50:22  
+**버전:** Draft 0.35  
+**최근작성일:** 2026.12.28 01:02:39  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md) · [CHANGELOG.md](./CHANGELOG.md)
 
 2.4.0 부터 운영 중인 기능이다. 이 문서는 지금 동작 기준이며, 구현하면서 정한 세부는 6-5. 2026-12-15 카톡 APK·알림 실측 진단으로 payload·식별 방식을 바꿨다(5-1, 3-2).
@@ -338,6 +338,7 @@ Authorization: Bearer <JSOG_BOT_TOKEN>
 - `kind` 가 위 셋이 아니면 `400`, 토큰이 틀리면 `401`.
 - 읽기만 한다(기록·`bot_commands` 를 쓰지 않음). 집계는 5-1 의 `/인증현황` 과 같은 `tally` 다.
 - 앱 쪽 예시 배치(기본 꺼짐): 월 01:05 `weekEnd`(인증 유예가 끝난 뒤), 월 05:00 `weekStart`.
+- **`GET /api/bot/week`** (2.13.0, Bearer 같음): `200 { "restWeek": true | false }`. 오늘(KST)이 든 주가 휴식주면 `true`, 주차가 등록되지 않았으면 `false`. 봇 앱이 "휴식주에는 보내지 않기" 를 켠 배치를 보내기 직전에 부른다.
 - **`GET /api/bot/phrase-groups`** (2.9.0, Bearer 같음): `200 { "groups": [{ "id", "name", "count" }] }`. 봇 앱 배치 모달이 "랜덤 문구" 그룹 드롭다운을 채운다.
 - **랜덤 문구** (2.9.0, 마이그레이션 `0006_bot_phrases`): 표 `phrase_groups(id 정수 자동증가, name)`·`phrases(id, group_id, text)`. 관리 메뉴 **챗봇 설정** (`/phrases`, 슈퍼어드민)에서 그룹을 만들고 문구를 넣는다(목록에서 그룹을 누르면 모달에서 편집, 2.10.1). 그룹은 문구 목록째 통째로 저장(`apiSavePhraseGroup(id|null, name, texts)`, 빈 문구는 뺌), 삭제는 문구까지(`apiDeletePhraseGroup`). 그룹 번호(정수)를 봇 앱 배치의 "랜덤 문구" 에 적는다.
 
