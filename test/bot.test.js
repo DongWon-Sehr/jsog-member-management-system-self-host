@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { botCommand, botNotice, weekEmoji } from '../server/services/bot.js';
+import { botCommand, botNotice, isRestWeekNow, weekEmoji } from '../server/services/bot.js';
 import { updateWorkoutCount } from '../server/services/workout.js';
 import { batchSaveWorkoutLogs } from '../server/services/workoutLog.js';
 import { nowKst } from '../server/util.js';
@@ -837,6 +837,15 @@ test('챗봇 설정: 그룹 저장(새·수정·빈 줄 제외)·삭제, notice 
   await call('apiDeletePhraseGroup', g1);
   assert.deepEqual(await (await get(`?kind=phrase&group=${g1}`)).json(), { reply: null });
   assert.equal(app.raw.prepare('SELECT COUNT(*) AS n FROM phrases').get().n, 0);
+});
+
+test('GET /api/bot/week: 토큰 검사, 휴식주만 true(주차 미등록은 false)', async () => {
+  const { app } = setup();
+  const week = (auth) => app.request('/api/bot/week', { headers: { authorization: auth } });
+  assert.equal((await week('Bearer wrong')).status, 401);
+  assert.equal(typeof (await (await week(`Bearer ${BOT.token}`)).json()).restWeek, 'boolean');
+  const rest = (kst) => isRestWeekNow(app.db, at(kst));
+  assert.deepEqual([await rest('2026-12-20 23:59:59'), await rest('2026-12-21 00:00:00'), await rest('2026-12-27 22:00:00'), await rest('2027-03-01 12:00:00')], [false, true, true, false]);
 });
 
 test('등록 성공 답장: 이번에 등록된 기록만 회원별로 표시(부분 성공이면 성공한 사람만)', async () => {

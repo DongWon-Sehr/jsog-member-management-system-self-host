@@ -1,7 +1,7 @@
 // Pages Functions 라우터. /assets/* 는 정적 파일(dist/_routes.json), 나머지는 모두 여기로 온다.
 import { executeApi, hasApi } from './api.js';
 import { KakaoOAuth, assertSameOrigin, currentUser, handleAuth, safeEqual } from './auth.js';
-import { NOTICE_KINDS, botCommand, botNotice } from './services/bot.js';
+import { NOTICE_KINDS, botCommand, botNotice, isRestWeekNow } from './services/bot.js';
 import { getPhraseGroups } from './services/phrase.js';
 import { loadEnv } from './env.js';
 import { isSuperAdmin } from './services/admin.js';
@@ -70,6 +70,12 @@ async function handleBotNotice(app, request, url) {
   return json(200, { reply: await botNotice(app.db, kind, Date.now(), group) });
 }
 
+/** 봇 앱 배치의 "휴식주에는 보내지 않기" 용: { restWeek }. */
+async function handleBotWeek(app, request) {
+  if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
+  return json(200, { restWeek: await isRestWeekNow(app.db) });
+}
+
 /** 봇 앱 배치 모달 드롭다운용 문구 그룹 목록: { groups: [{ id, name, count }] }. */
 async function handleBotPhraseGroups(app, request) {
   if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
@@ -87,6 +93,7 @@ async function route(app, request, url) {
   if ((request.method === 'GET' || request.method === 'HEAD') && ROOT_ICONS[url.pathname]) return app.assets.fetch(new URL(ROOT_ICONS[url.pathname], url));
   if (request.method === 'POST' && url.pathname === '/api/bot/command' && app.env.bot) return handleBot(app, request);
   if (request.method === 'GET' && url.pathname === '/api/bot/notice' && app.env.bot) return handleBotNotice(app, request, url);
+  if (request.method === 'GET' && url.pathname === '/api/bot/week' && app.env.bot) return handleBotWeek(app, request);
   if (request.method === 'GET' && url.pathname === '/api/bot/phrase-groups' && app.env.bot) return handleBotPhraseGroups(app, request);
   const auth = await handleAuth(app, request, url);
   if (auth) return auth;

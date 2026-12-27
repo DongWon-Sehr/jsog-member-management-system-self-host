@@ -245,6 +245,9 @@ export async function botNotice(db, kind, now = Date.now(), group = null) {
   return tally({ db, week, members: await getActiveMembers(db) }, new Map(), [R.weekEnd]);
 }
 
+/** 오늘(KST)이 휴식주인지. 주차가 등록되지 않았으면 false. */
+export const isRestWeekNow = async (db, now = Date.now()) => Boolean((await getWeekByDate(db, nowKst(new Date(now))))?.is_rest_week);
+
 /** 기록 한 건 표시(내기록·등록 성공 답장 공통). */
 function logText(l) {
   const d = String(l.workout_date);
