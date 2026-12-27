@@ -16,6 +16,8 @@ const COMMANDS = { 내역: 'list', 취소: 'cancel', 수정: 'edit', 현황: 'st
 const REST_WEEK_OK = ['superpassHelp', 'superpassCheck']; // 휴식주에도 답하는 읽기 전용 명령
 const BUDDY_WINDOW_MS = 3 * 60 * 60 * 1000; // 함께 운동 이중 등록 판단 창(다른 사람 명령이 만든 같은 종류 기록이 이 시간 안이면 넣지 않는다)
 
+const LATE_UNTIL = '01:00'; // 새 주 첫날 이 시각 전까지는 지난주에 한 운동의 인증을 지난주 기록으로 받고, 새 주 기록은 받지 않는다
+
 const NOW_RE = /^\s*(지금|방금|방금\s*전|방금\s*막|지금\s*막|now)\s*$/i; // 운동일시 전체가 '지금' 류면 전송시각으로 등록(경고 없이)
 
 const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
@@ -90,7 +92,9 @@ const R = {
   count: (bot) => `⚠️ 한 번에 하나씩 보내 주세요. 자세히는 @${bot} /도움`,
   oneDay: '⚠️ 날짜는 하루만 적어 주세요. 인증은 한 번에 1회씩이에요.',
   range: (w) => `⚠️ 이번 주(${md(w.start_date)}~${md(w.end_date)}) 기록만 등록·수정할 수 있어요.`,
-  closed: '⚠️ 지난주는 일요일 23:59:59 에 마감됐어요',
+  closed: '⚠️ 지난주 기록은 마감됐어요 (인증은 월요일 새벽 1시 전까지)',
+  lateNow: '⚠️ 일요일 운동 기록이라면 운동일시를 23시59분으로 등록해 주세요.',
+  lateNowSteps: '⚠️ 일요일 걸음 기록이라면 운동일시를 어제로 등록해 주세요.',
   exists: 'ℹ️ 이미 등록된 기록이에요.',
   dup: '⚠️ 이미 등록된 운동이에요 (같은 시각·같은 종류는 한 번만 셉니다)',
   buddy: (names) => `ℹ️ ${names}님이 이미 함께 등록했어요`,
@@ -227,7 +231,7 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
   return reply;
 }
 
-// 봇 앱 배치용 안내(docs/kakao-bot.md 5-1a). 주는 now±12시간이 든 주: 월 0시 마감은 지난주, 일요일 밤에 미리 보내는 새 주 안내도 다음 주.
+// 봇 앱 배치용 안내(docs/kakao-bot.md 5-1a). 주는 now±12시간이 든 주: 월요일 새벽 최종 집계는 지난주, 일요일 밤에 미리 보내는 새 주 안내도 다음 주.
 const NOTICE_SHIFT_H = { weekEnd: -12, weekStart: 12 };
 export const NOTICE_KINDS = [...Object.keys(NOTICE_SHIFT_H), 'phrase'];
 
@@ -274,9 +278,6 @@ async function run(db, ctx) {
   if (!me) fail(R.noMember);
   ctx.memberId = me.id;
 
-  const week = await getWeekByDate(db, posted);
-  if (!week) fail(R.noWeek);
-
   const { names, rest } = stripMentions(message);
   const buddyNames = names.filter((n) => n !== bot.name);
   const form = parseCertForm(message);
@@ -286,6 +287,12 @@ async function run(db, ctx) {
   const nm = /^(\d+)번?$/.exec(words[0] ?? ''); // '취소 2' · '취소 2번' 둘 다
   const n = nm ? Number(nm[1]) : null;
   ctx.command = key && COMMANDS[key] ? COMMANDS[key] : 'unknown'; // 슬래시 없는 태그·모르는 명령은 모두 unknown
+  // 마감 유예를 볼 운동일시. 걸음인증은 생략하면 전송시각, 형식이 덜 갖춰진 글은 뒤에서 양식 안내를 한다
+  let whenText = '';
+  if (ctx.command === 'register' && form.type && form.dur) whenText = form.when;
+  else if (ctx.command === 'steps' && (form.steps || words.length)) whenText = (form.steps ? form.when : stepsFromWords(words).dateText) || '지금';
+  const week = (whenText && (await lateWeek(db, posted, whenText, ctx.command === 'steps' ? R.lateNowSteps : R.lateNow))) || (await getWeekByDate(db, posted));
+  if (!week) fail(R.noWeek);
   if (week.is_rest_week && !REST_WEEK_OK.includes(ctx.command)) fail(R.rest);
   const W = { db, ctx, bot: bot.name, me, members, match, week };
   switch (ctx.command) {
@@ -344,6 +351,18 @@ function nearestPastDT(time, ambiguous, posted) {
   }
   const past = cands.filter((c) => c <= posted).sort();
   return past[past.length - 1];
+}
+
+/** 마감 유예(LATE_UNTIL): 운동일시가 지난주면 그 주, 오늘('지금'·'00:05')이면 대개 일요일 운동이라 nowReply 로 거절, 그 밖은 null(보낸 날의 주). */
+async function lateWeek(db, posted, whenText, nowReply) {
+  if (posted.slice(11, 16) >= LATE_UNTIL) return null;
+  const today = posted.slice(0, 10);
+  const last = await getWeekByDate(db, addDays(today, -1));
+  if (!last || last.end_date >= today) return null;
+  const { time, rest, ambiguous } = clockTime(whenText);
+  const d = dateHint(rest, today, ANY_WEEK)?.date ?? (time ? nearestPastDT(time, ambiguous, posted).slice(0, 10) : null);
+  if (!last.is_rest_week && (d === today || (!d && (NOW_RE.test(whenText) || /오늘/.test(whenText))))) fail(nowReply);
+  return d && d >= last.start_date && d <= last.end_date ? last : null;
 }
 
 /** 날짜·시각 표현 → { rest, date: 'YYYY-MM-DD[ HH:mm:ss]' }. 표현이 없으면 date 는 null. 여러 요일('월수금')·주 밖이면 실패 답장. */

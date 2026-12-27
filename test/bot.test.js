@@ -289,7 +289,7 @@ test('한글 시각: 맨 시각은 가까운 과거, 오전/오후 수식어는 
   assert.equal(logs(B).filter((l) => l.workout_type === '헬스').length, 0);
 });
 
-test('자정 이후 맨 시각: 지난 24시간 중 가장 가까운 과거(전날 저녁으로 넘김), 진짜 지난주는 마감', async () => {
+test('자정 이후 맨 시각: 지난 24시간 중 가장 가까운 과거(전날 저녁으로 넘김), 지난주는 월요일 새벽 1시부터 마감', async () => {
   const { send, logs } = setup();
   const form = (type, dur, when) => `/운동인증\n- 운동종류: ${type}\n- 운동시간: ${dur}분\n- 운동일시: ${when}`;
   const dateOf = (name, type) => logs(name).find((l) => l.workout_type === type).workout_date;
@@ -306,9 +306,9 @@ test('자정 이후 맨 시각: 지난 24시간 중 가장 가까운 과거(전�
   await send(C, form('수영', 60, '8시40분'), { at: at('2026-12-16 22:00:00') });
   assert.equal(dateOf(C, '수영'), '2026-12-16 20:40:00');
 
-  // 진짜 지난주: 주 시작일 00:30 전송 "8시40분" → 어제(12/13)는 지난주 → 마감 거부
-  const r = await send(A, form('등산', 30, '8시40분'), { at: at('2026-12-14 00:30:00') });
-  assert.match(r, /지난주는 일요일/);
+  // 주 시작일 01:00 전송 "8시40분" → 어제(12/13)는 지난주 → 마감 거부
+  const r = await send(A, form('등산', 30, '8시40분'), { at: at('2026-12-14 01:00:00') });
+  assert.match(r, /지난주 기록은 마감/);
   assert.equal(logs(A).filter((l) => l.workout_type === '등산').length, 0);
 });
 
@@ -373,14 +373,14 @@ test('운동버디 취소: 함께한 사람이 자기 몫을 고쳤으면 태그
   assert.deepEqual(logs(B).map((l) => l.workout_type), ['요가']);
 });
 
-test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" 는 마감, 주 밖·미래 거부, 휴식주·주차 없음, 시계 보정', async () => {
+test('주·마감: 일요일 23:59:59 는 그 주, 월요일 1시의 "어제" 는 마감, 주 밖·미래 거부, 휴식주·주차 없음, 시계 보정', async () => {
   const { reg, logs, count } = setup();
   await reg(A, '헬스', '70분', { at: at('2026-12-20 23:59:59') });
   assert.equal(count(A, 3), 1);
 
-  assert.equal(await reg(A, '헬스', '70분', { when: '어제', at: at('2026-12-21 00:00:00') }), `@${A}\n💤 이번 주는 휴식주예요.`);
-  assert.equal(await reg(B, '헬스', '70분', { when: '어제', at: at('2026-12-14 00:00:00') }), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
-  assert.equal(await reg(B, '헬스', '70분', { when: '일요일' }), `@${B}\n⚠️ 지난주는 일요일 23:59:59 에 마감됐어요`);
+  assert.equal(await reg(A, '헬스', '70분', { when: '어제', at: at('2026-12-21 01:00:00') }), `@${A}\n💤 이번 주는 휴식주예요.`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '어제', at: at('2026-12-14 01:00:00') }), `@${B}\n⚠️ 지난주 기록은 마감됐어요 (인증은 월요일 새벽 1시 전까지)`);
+  assert.equal(await reg(B, '헬스', '70분', { when: '일요일' }), `@${B}\n⚠️ 지난주 기록은 마감됐어요 (인증은 월요일 새벽 1시 전까지)`);
   assert.equal(await reg(B, '헬스', '70분', { when: '12/1' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
   assert.equal(await reg(B, '헬스', '70분', { when: '12/19' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`); // 미래
   // 맨 시각은 오늘 미래면 어제로 넘어가므로(지난 24h 과거) 더는 거부하지 않는다 — 자정 케이스 테스트에서 검증.
@@ -390,6 +390,39 @@ test('주·마감: 일요일 23:59:59 는 그 주, 월요일 0시의 "어제" �
   // postedAt 이 미래면 서버 시각(24시간 안 과거는 믿는다)
   await reg(C, '헬스', '70분', { at: at('2026-12-19 09:00:00'), now: at('2026-12-16 09:00:00') });
   assert.deepEqual(logs(C).map((l) => l.workout_date), ['2026-12-16 09:00:00']);
+});
+
+test('마감 유예: 월요일 새벽 1시 전에는 지난주 운동을 지난주 기록으로 받는다', async () => {
+  const { app, send, reg, logs, count } = setup();
+  const T = { at: at('2026-12-14 00:09:00') };
+  // 맨 시각·어제·요일·날짜 → 지난주(2주차), 답장도 지난주 집계표
+  const r = await reg(A, '헬스', '40분', { when: '23:10', buddies: `@${B}`, ...T });
+  assert.match(r, /12-2 주차 \(12\/7-12\/13\)/);
+  assert.deepEqual([count(A, 2), count(B, 2), count(A, 3)], [1, 1, 0]);
+  assert.equal(logs(A)[0].workout_date, '2026-12-13 23:10:00');
+  for (const when of ['어제 20:00', '일요일 21:00', '12/12 10:00']) assert.match(await reg(A, '요가', '60분', { when, at: at('2026-12-14 00:59:59') }), /12-2 주차/, when);
+  assert.equal(count(A, 2), 4);
+  // '지금'·자정 뒤 시각은 거절하고 23시59분으로 안내, 안내대로 보내면 지난주 기록
+  for (const when of ['지금', '방금', '00:05', '12시5분', '오늘', '오늘 00:05']) {
+    assert.equal(await reg(C, '헬스', '70분', { when, at: at('2026-12-14 00:09:00') + 61_000 * logs(C).length }), `@${C}\n⚠️ 일요일 운동 기록이라면 운동일시를 23시59분으로 등록해 주세요.`, when);
+  }
+  assert.equal(logs(C).length, 0);
+  assert.match(await reg(C, '헬스', '70분', { when: '23시59분', at: at('2026-12-14 00:12:00') }), /12-2 주차/);
+  assert.equal(logs(C)[0].workout_date, '2026-12-13 23:59:00');
+  assert.match(await reg(C, '헬스', '', { when: '지금', at: at('2026-12-14 00:14:00') }), /양식|형식/);
+  assert.match(await reg(C, '헬스', '70분', { when: '지금', at: at('2026-12-14 01:00:00') }), /12-3 주차/); // 1시부터는 새 주
+  assert.match(await send(A, '/걸음인증 21000 제주', { at: at('2026-12-14 00:30:00') }), /운동일시를 어제로/);
+  // 지지난주는 여전히 거부, 걸음인증도 같은 유예
+  assert.match(await reg(C, '헬스', '70분', { when: '12/6', ...T }), /⚠️/);
+  assert.match(await send(B, '/걸음인증 21000 제주 12/12', { at: at('2026-12-14 00:20:00') }), /12-2 주차/);
+  assert.match(await send(C, '/걸음인증 21000 제주 12/12', { at: at('2026-12-14 01:00:00') }), /마감/);
+  // 새 주가 휴식주이거나 등록 전이어도 지난주 인증은 받는다
+  assert.match(await reg(A, '헬스', '70분', { when: '어제 22:00', at: at('2026-12-21 00:30:00') }), /12-3 주차/);
+  assert.match(await reg(A, '헬스', '70분', { when: '지금', at: at('2026-12-21 00:40:00') }), /23시59분/);
+  app.raw.prepare("DELETE FROM workout_weeks WHERE start_date = '2026-12-21'").run();
+  assert.match(await reg(B, '헬스', '70분', { when: '어제 22:00', at: at('2026-12-21 00:30:00') }), /12-3 주차/);
+  // 화요일 새벽 등 주 중간은 그대로
+  assert.match(await reg(B, '헬스', '70분', { when: '23:00', at: at('2026-12-16 00:30:00') }), /12-3 주차/);
 });
 
 test('중복: 재전송(같은 chatLogId)은 1번만·같은 답장, 취소 재전송은 1건만, 같은 분·같은 종류 중복은 막음', async () => {
