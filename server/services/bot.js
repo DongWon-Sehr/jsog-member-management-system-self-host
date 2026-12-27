@@ -24,6 +24,7 @@ const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const wdOf = (d) => WD[new Date(String(d).slice(0, 10) + 'T00:00:00Z').getUTCDay()]; // TZ 드리프트 방지 위해 UTC 고정 파싱
 const hm = (min) => (min == null || min === '' ? '' : `${Math.floor(min / 60)}시간 ${min % 60}분`); // 0 이어도 0시간 0분, 레거시 널은 생략
+const quarterOf = (w) => Math.ceil(w.month / 3); // 화면 분기 랭킹과 같은 기준(주차의 월)
 const msOf = (d) => Date.parse((d.length > 10 ? d.replace(' ', 'T') : `${d}T00:00:00`) + 'Z'); // 날짜만이면 00:00:00 기준(차이만 쓴다)
 // 주차 이모지: 주마다 고정(start_date 해시), 주끼리는 제각각. 기념일 주는 고정 이모지, 아니면 계절 + 운동 이모지 중 하나.
 const SKIN = '🏼'; // 사람 이모지 피부색: 중간 밝은 톤(황인 톤, 기본 노랑 대신)
@@ -129,8 +130,8 @@ const R = {
   stepsBuddySkip: (names, d) => `ℹ️ ${names}님은 ${d} 에 이미 기록이 있어 제외했어요`,
   stepsLow: (n) => `⚠️ 걸음수 인증은 2만보 이상만 인정돼요. (입력: ${n.toLocaleString('en-US')}보)`,
   weekEnd: '🏁 최종 집계예요. 한 주 고생 많으셨어요!',
+  quarterEnd: (w, day) => `🏆 ${quarterOf(w)}분기도 마감됐어요! ${day} 오전에 분기 1등을 발표할 예정이에요.`,
   weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪${SKIN}`,
-  restStart: '💤 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.',
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
   unknownTopic: (bot, topic) => ['❓ 알 수 없는 명령이에요. 혹시 이 명령인가요?', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...guides[topic](bot), '', moreHelp(bot)].join('\n'),
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
@@ -235,14 +236,23 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
 const NOTICE_SHIFT_H = { weekEnd: -12, weekStart: 12 };
 export const NOTICE_KINDS = [...Object.keys(NOTICE_SHIFT_H), 'phrase'];
 
-/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(운동주/휴식주 안내) · phrase(group 그룹의 무작위 문구). 보낼 게 없으면 null(앱은 보내지 않는다). */
+/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(새 운동주 안내, 휴식주면 null) · phrase(group 그룹의 무작위 문구). 보낼 게 없으면 null(앱은 보내지 않는다). */
 export async function botNotice(db, kind, now = Date.now(), group = null) {
   if (kind === 'phrase') return randomPhrase(db, group);
   const week = await getWeekByDate(db, nowKst(new Date(now + NOTICE_SHIFT_H[kind] * 3_600_000)));
   if (!week) return null;
-  if (kind === 'weekStart') return week.is_rest_week ? R.restStart : R.weekStart(week);
   if (week.is_rest_week) return null;
-  return tally({ db, week, members: await getActiveMembers(db) }, new Map(), [R.weekEnd]);
+  if (kind === 'weekStart') return R.weekStart(week);
+  const notes = [R.weekEnd];
+  if (await isQuarterEnd(db, week)) notes.push(R.quarterEnd(week, nowKst(new Date(now)).slice(0, 10) > week.end_date ? '오늘' : '내일'));
+  return tally({ db, week, members: await getActiveMembers(db) }, new Map(), notes);
+}
+
+/** 분기의 마지막 운동주인지: 다음 운동주(휴식주는 건너뜀)가 다른 분기. 다음 주차가 아직 등록 전이면 다음 주 일요일이 분기를 넘는지로 본다. */
+async function isQuarterEnd(db, week) {
+  const next = await db.prepare('SELECT year, month FROM workout_weeks WHERE is_rest_week = 0 AND start_date > ? ORDER BY start_date LIMIT 1').bind(week.start_date).first();
+  if (next) return next.year !== week.year || quarterOf(next) !== quarterOf(week);
+  return addDays(week.end_date, 7) > `${week.year}-${String(quarterOf(week) * 3).padStart(2, '0')}-31`;
 }
 
 /** 오늘(KST)이 휴식주인지. 주차가 등록되지 않았으면 false. */
