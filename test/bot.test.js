@@ -788,7 +788,7 @@ test('배치 안내 /api/bot/notice: 월 0시 최종 집계(지난주, 휴식주
   assert.equal(await botNotice(app.db, 'weekEnd', at('2026-12-28 00:00:00')), null); // 끝난 주가 휴식주
   assert.match(await botNotice(app.db, 'weekStart', at('2026-12-14 05:00:00')), /^📣 12-3 주차 운동기간이 시작됩니다 \(12\/14-12\/20\)/);
   assert.match(await botNotice(app.db, 'weekStart', at('2026-12-13 21:00:00')), /^📣 12-3 주차/); // 일요일 밤에 미리 보내도 다음 주
-  assert.ok((await botNotice(app.db, 'weekStart', at('2026-12-21 05:00:00'))).startsWith('💤 이번 주는 휴식주간입니다.'));
+  assert.equal(await botNotice(app.db, 'weekStart', at('2026-12-21 05:00:00')), null); // 휴식주에는 보내지 않는다
   assert.equal(await botNotice(app.db, 'weekStart', at('2027-01-04 05:00:00')), null);
 
   const get = (q, auth = `Bearer ${BOT.token}`) => app.request(`/api/bot/notice${q}`, { headers: { authorization: auth } });
@@ -798,6 +798,27 @@ test('배치 안내 /api/bot/notice: 월 0시 최종 집계(지난주, 휴식주
   assert.equal(res.status, 200);
   assert.ok('reply' in (await res.json()));
   assert.equal((await makeApp().request('/api/bot/notice?kind=weekEnd')).status, 404); // 토큰 없으면 꺼짐
+});
+
+test('최종 집계: 분기 마지막 운동주면 분기 마감 안내를 덧붙인다', async () => {
+  const app = makeApp(BINDINGS);
+  const W = (start_date, end_date, month, week_number, is_rest_week = 0, year = 2026) => addWeek(app.raw, { year, month, week_number, start_date, end_date, is_rest_week });
+  const quarter = async (kst) => (await botNotice(app.db, 'weekEnd', at(kst))).split('\n').find((l) => l.startsWith('🏆'));
+  W('2026-03-16', '2026-03-22', 3, 3);
+  assert.equal(await quarter('2026-03-23 01:00:00'), undefined); // 다음 주차 등록 전, 3월이 더 남음
+  W('2026-03-23', '2026-03-29', 3, 4);
+  assert.equal(await quarter('2026-03-23 01:00:00'), undefined);
+  assert.match(await quarter('2026-03-30 01:00:00'), /1분기/); // 다음 주차 등록 전, 다음 주는 4월로 넘어감
+  W('2026-03-30', '2026-04-05', 3, 5);
+  assert.equal(await quarter('2026-03-30 01:00:00'), undefined); // 3월 5주차가 있으면 아직 아님
+  W('2026-04-06', '2026-04-12', 4, 1);
+  assert.equal(await quarter('2026-04-06 01:00:00'), '🏆 1분기도 마감됐어요! 오늘 오전에 분기 1등을 발표할 예정이에요.');
+  assert.equal(await quarter('2026-04-05 23:59:00'), '🏆 1분기도 마감됐어요! 내일 오전에 분기 1등을 발표할 예정이에요.');
+  W('2026-12-21', '2026-12-27', 12, 4);
+  W('2026-12-28', '2027-01-03', 12, 0, 1);
+  assert.match(await quarter('2026-12-28 01:00:00'), /4분기/); // 휴식주만 남으면 그 앞 운동주가 마지막
+  W('2027-01-04', '2027-01-10', 1, 1, 0, 2027);
+  assert.match(await quarter('2026-12-28 01:00:00'), /4분기/);
 });
 
 test('주차 이모지: 주마다 고정, 크리스마스 주 🎅·새해 주 🎍, 집계 머리줄 형식 유지', async () => {
