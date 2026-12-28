@@ -1,97 +1,30 @@
 <template>
-  <Teleport to="body">
-    <transition name="modal-fade">
-      <div v-if="isOpen" class="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm transition-all duration-300">
-        <!-- Dim Overlay -->
-        <div class="absolute inset-0 bg-gray-900/60 transition-opacity duration-300"></div>
-
-        <!-- Modal Content -->
-        <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden transform transition-all duration-300 scale-100 opacity-100">
-          
-          <!-- Header -->
-          <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-indigo-50/30">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl">
-                <i class="ph-bold text-xl" :class="isEditMode && !readOnly ? 'ph-pencil-simple' : 'ph-gift'"></i>
-              </div>
-              <h3 class="text-xl font-bold text-gray-900">{{ readOnly ? '리워드 정보' : isEditMode ? '리워드 정보 수정' : '리워드 지급 등록' }}</h3>
-            </div>
-          </div>
-
-          <!-- Main Body (뷰어는 보기만) -->
-          <fieldset :disabled="readOnly" class="p-6 space-y-5 min-w-0 border-0 m-0">
-            <!-- Member Selection -->
-            <div class="space-y-1.5">
-              <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">지급 대상 회원</label>
-              <select 
-                v-model="form.memberId"
-                class="w-full px-4 py-3 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-900 transition-all"
-              >
-                <option value="">-- 회원 선택 --</option>
-                <option v-for="m in activeMembers" :key="m.id" :value="m.id">{{ m.name }}</option>
-              </select>
-            </div>
-
-            <!-- Reward Date -->
-            <div class="space-y-1.5">
-              <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">지급 일자</label>
-              <input
-                v-model="form.rewardDate"
-                type="date"
-                class="w-full px-4 py-3 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-900 transition-all"
-              />
-            </div>
-
-            <!-- Amount -->
-            <div class="space-y-1.5">
-              <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">금액 (원)</label>
-              <input
-                :value="form.amount ? form.amount.toLocaleString() : ''"
-                @input="onAmountInput"
-                type="text"
-                inputmode="numeric"
-                placeholder="0"
-                class="w-full px-4 py-3 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-900 transition-all"
-              />
-            </div>
-
-            <!-- Description -->
-            <div class="space-y-1.5">
-              <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">상세 내용</label>
-              <!-- 뷰어: 막힌 textarea 는 스크롤이 안 돼 긴 설명이 잘린다. 글로 다 보여 준다 -->
-              <p v-if="readOnly" class="w-full px-4 py-3 bg-gray-50 rounded-2xl font-bold text-gray-900 whitespace-pre-wrap break-words">{{ form.description || '-' }}</p>
-              <textarea v-else
-                v-model="form.description"
-                rows="2"
-                placeholder="지급 사유를 입력하세요"
-                class="w-full px-4 py-3 bg-gray-50 border-2 border-transparent focus:border-indigo-500 rounded-2xl outline-none font-bold text-gray-900 transition-all resize-none"
-              ></textarea>
-            </div>
-          </fieldset>
-
-          <!-- Footer -->
-          <div class="px-6 py-6 bg-gray-50/50 flex gap-3">
-            <button v-if="isEditMode && !readOnly" @click="remove" :disabled="isProcessing" class="px-4 py-3.5 bg-white border border-red-200 text-red-500 rounded-2xl font-black shadow-sm hover:bg-red-50 transition-all active:scale-95 disabled:opacity-50" title="삭제">
-              <i class="ph-bold ph-trash text-lg"></i>
-            </button>
-            <button @click="close" class="flex-1 py-3.5 bg-white border border-gray-200 text-gray-600 rounded-2xl font-black shadow-sm hover:bg-gray-100 transition-all active:scale-95">
-              닫기
-            </button>
-            <button v-if="!readOnly" @click="save" :disabled="isProcessing || !isValid" class="flex-1 py-3.5 bg-indigo-600 text-white rounded-2xl font-black shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all active:scale-95 disabled:opacity-50">
-              {{ isEditMode ? '수정 완료' : '지급하기' }}
-            </button>
-          </div>
-
-        </div>
+  <AppModal :open="isOpen" :title="readOnly ? '리워드 정보' : isEditMode ? '리워드 정보 수정' : '리워드 지급 등록'" @close="close">
+    <!-- 뷰어는 보기만 -->
+    <fieldset :disabled="readOnly" class="space-y-4 min-w-0">
+      <div><span class="field-label">지급 대상 회원</span><AppSelect v-model="form.memberId" :options="memberOptions" searchable aria-label="지급 대상 회원" class="field" /></div>
+      <div><span class="field-label">지급 일자</span><AppDatePicker v-model="form.rewardDate" aria-label="지급 일자" class="field" /></div>
+      <label class="block"><span class="field-label">금액 (원)</span><input :value="form.amount ? form.amount.toLocaleString() : ''" @input="onAmountInput" type="text" inputmode="numeric" placeholder="0" class="field" /></label>
+      <div>
+        <label for="reward-note" class="field-label">상세 내용</label>
+        <!-- 뷰어: 막힌 textarea 는 스크롤이 안 돼 긴 설명이 잘린다. 글로 다 보여 준다 -->
+        <p v-if="readOnly" class="field !py-[11px] whitespace-pre-wrap">{{ form.description || '-' }}</p>
+        <textarea v-else id="reward-note" v-model="form.description" rows="2" placeholder="지급 사유를 입력하세요" class="field"></textarea>
       </div>
-    </transition>
-  </Teleport>
+    </fieldset>
+    <template #footer>
+      <button v-if="isEditMode && !readOnly" type="button" @click="remove" :disabled="isProcessing" class="btn btn-red" title="삭제" aria-label="삭제"><i class="ph ph-trash" aria-hidden="true"></i></button>
+      <button type="button" @click="close" class="btn btn-gray grow">닫기</button>
+      <button v-if="!readOnly" type="button" @click="save" :disabled="isProcessing || !isValid" class="btn btn-primary grow">{{ isEditMode ? '수정 완료' : '지급하기' }}</button>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
-import { toRef } from 'vue';
-import { useScrollLock } from '../composables/useScrollLock';
-import { reactive, computed, onMounted, onUnmounted, watch } from 'vue';
+import { reactive, computed, onMounted, watch } from 'vue';
+import AppDatePicker from './ui/AppDatePicker.vue';
+import AppModal from './ui/AppModal.vue';
+import AppSelect from './ui/AppSelect.vue';
 import { useStore } from '../composables/useStore';
 import { useDialog } from '../composables/useDialog';
 
@@ -100,8 +33,6 @@ const props = defineProps({
   isProcessing: Boolean,
   initialData: Object
 });
-
-useScrollLock(toRef(props, 'isOpen'));
 
 const emit = defineEmits(['close', 'save', 'delete']);
 const { activeMembers, isSuperAdmin } = useStore();
@@ -117,15 +48,13 @@ const form = reactive({
   description: ''
 });
 
+const memberOptions = computed(() => [{ value: '', label: '-- 회원 선택 --' }, ...activeMembers.value.map((m) => ({ value: m.id, label: m.name }))]);
+
 const isEditMode = computed(() => !!form.id);
 
 const isValid = computed(() => {
   return form.memberId && form.rewardDate && form.amount > 0;
 });
-
-const handleEsc = (e) => {
-  if (e.key === 'Escape' && props.isOpen) close();
-};
 
 const resetForm = () => {
   if (props.initialData) {
@@ -144,7 +73,6 @@ const resetForm = () => {
 };
 
 onMounted(() => {
-  window.addEventListener('keydown', handleEsc);
   resetForm();
 });
 
@@ -155,8 +83,6 @@ watch(() => props.isOpen, (newVal) => {
 watch(() => props.initialData, () => {
   resetForm();
 }, { deep: true });
-
-onUnmounted(() => window.removeEventListener('keydown', handleEsc));
 
 const close = () => {
   emit('close');
@@ -180,13 +106,3 @@ const remove = () => {
   emit('delete', form.id);
 };
 </script>
-
-<style scoped>
-.modal-fade-enter-active, .modal-fade-leave-active {
-  transition: all 0.3s ease;
-}
-.modal-fade-enter-from, .modal-leave-to {
-  opacity: 0;
-  transform: scale(0.95);
-}
-</style>

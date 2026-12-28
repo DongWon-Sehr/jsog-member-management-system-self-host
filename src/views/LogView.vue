@@ -1,161 +1,55 @@
 <template>
-  <div class="space-y-0 pb-6">
-    <!-- Unified Header Section (Sticky) -->
-    <div class="sticky top-28 md:top-16 z-30 bg-white">
-      <div class="px-6 py-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100 gap-4">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-            <i class="ph-bold ph-terminal-window text-xl"></i>
-          </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">시스템 로그</h2>
-          <button @click="isHeaderExpanded = !isHeaderExpanded" class="md:hidden p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" :title="isHeaderExpanded ? '메뉴 접기' : '메뉴 펼치기'">
-            <i class="ph-bold" :class="isHeaderExpanded ? 'ph-caret-up' : 'ph-caret-down'"></i>
-          </button>
-        </div>
-
-        <div class="flex-wrap items-center gap-2 sm:gap-3" :class="isHeaderExpanded ? 'flex' : 'hidden md:flex'">
-          <!-- Search Action -->
-          <div class="relative group flex-1 min-w-[140px] sm:flex-none">
-            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <i class="ph-bold ph-magnifying-glass text-gray-400 group-focus-within:text-indigo-500 transition-colors"></i>
-            </div>
-            <input
-              v-model="searchQuery"
-              type="text"
-              placeholder="액션 검색"
-              class="pl-9 pr-4 py-2 bg-white border border-gray-200 focus:border-indigo-500 rounded-xl outline-none text-sm font-bold text-gray-900 shadow-sm transition-all w-full sm:w-48"
-            />
-          </div>
-
-          <!-- Status Filter -->
-          <select
-            v-model="statusFilter"
-            class="px-4 py-2 bg-white border border-gray-200 focus:border-indigo-500 rounded-xl outline-none text-sm font-bold text-gray-700 shadow-sm transition-all cursor-pointer shrink-0"
-          >
-            <option value="all">전체 상태</option>
-            <option value="success">성공 (Success)</option>
-            <option value="error">오류 (Error)</option>
-          </select>
-
-          <button @click="fetchLogs" :disabled="isLoading" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0" title="로그 새로고침">
-            <i class="ph-bold ph-arrows-clockwise text-gray-500 text-xl" :class="{ 'animate-spin': isLoading }"></i>
-          </button>
-        </div>
+  <div class="page">
+    <PageHeader title="시스템 로그" collapse-key="logs">
+      <SearchField v-model="searchQuery" placeholder="액션 검색" />
+      <AppSelect v-model="statusFilter" :options="STATUS_OPTIONS" aria-label="상태" class="pop-btn glass-capsule" />
+      <div class="tools glass-capsule">
+        <button type="button" @click="fetchLogs" :disabled="isLoading" class="tbtn" title="로그 새로고침" aria-label="로그 새로고침"><i class="ph ph-arrows-clockwise" :class="{ 'animate-spin': isLoading }" aria-hidden="true"></i></button>
       </div>
-
-      <!-- List Header (Sticky Bottom Part) -->
-      <div class="bg-gray-50/95 backdrop-blur-sm pt-6 px-6 pb-3 border-x border-gray-100" :class="isHeaderExpanded ? '' : 'hidden md:block'">
-        <div class="hidden md:grid grid-cols-12 gap-4 px-8 py-3 bg-gray-100 rounded-xl text-[11px] font-black text-gray-400 uppercase tracking-widest shadow-sm border border-gray-200">
-          <div class="col-span-3 text-center">발생 일시</div>
-          <div class="col-span-3 text-center">액션 유형</div>
-          <div class="col-span-5 text-center">상세 내용</div>
-          <div class="col-span-1 text-center">조회</div>
+      <template #below>
+        <div class="cols row-go hidden md:grid grid-cols-12 gap-4">
+          <div class="col-span-3">발생 일시</div>
+          <div class="col-span-3">액션 유형</div>
+          <div class="col-span-6">상세 내용</div>
         </div>
-      </div>
+      </template>
+    </PageHeader>
+
+    <div class="group-box list">
+      <div v-if="isLoading && filteredLogs.length === 0" class="empty"><i class="ph ph-spinner animate-spin" aria-hidden="true"></i>로그를 불러오는 중입니다...</div>
+      <template v-else>
+        <div v-for="log in filteredLogs" :key="log.id" @click="showLogDetail(log)" class="row row-tap row-go grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-12 items-center gap-x-4 gap-y-1">
+          <div class="md:col-span-3 order-2 md:order-none text-gray-500 tabular-nums text-[13px] md:text-[length:inherit]">{{ formatFullDate(log.timestamp) }}</div>
+          <div class="md:col-span-3 min-w-0"><span class="badge max-w-full" :class="getActionClass(log.action)"><span class="truncate">{{ log.action }}</span></span></div>
+          <div class="order-3 md:order-none col-span-2 md:col-span-6 min-w-0 truncate text-gray-600">{{ log.details || '-' }}</div>
+          <i class="chev ph-bold ph-caret-right" aria-hidden="true"></i>
+        </div>
+        <div v-if="filteredLogs.length === 0" class="empty"><i class="ph ph-terminal-window" aria-hidden="true"></i>기록이 없습니다.</div>
+      </template>
     </div>
 
-    <!-- Main Content Area -->
-    <div class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl overflow-hidden min-h-[500px]">
-      <div v-if="isLoading && filteredLogs.length === 0" class="py-32 flex flex-col items-center justify-center text-center">
-        <i class="ph-bold ph-spinner animate-spin text-indigo-600 text-5xl mb-4"></i>
-        <p class="text-indigo-800 font-black">로그를 불러오는 중입니다...</p>
-      </div>
-
-      <div v-else class="px-6 pb-6 space-y-3 pt-1">
-        <div 
-          v-for="log in filteredLogs" 
-          :key="log.id" 
-          @click="showLogDetail(log)"
-          class="bg-white p-5 md:px-8 md:py-4 rounded-2xl border border-gray-100 shadow-sm hover:border-indigo-200 transition-all cursor-pointer group flex flex-col md:grid md:grid-cols-12 md:items-center gap-2 md:gap-4"
-        >
-          <!-- Timestamp -->
-          <div class="md:col-span-3 flex items-center md:justify-center gap-3">
-            <span class="text-sm font-bold text-gray-600 font-mono">{{ formatFullDate(log.timestamp) }}</span>
-          </div>
-
-          <!-- Action -->
-          <div class="md:col-span-3 flex items-center md:justify-center gap-2">
-            <span class="md:hidden text-[10px] font-black text-gray-400 uppercase w-16 shrink-0">유형</span>
-            <span
-              class="px-2.5 py-1 rounded-lg text-[10px] font-black tracking-tight shadow-sm border"
-              :class="getActionClass(log.action)"
-            >
-              {{ log.action }}
-            </span>
-          </div>
-
-          <!-- Details Preview -->
-          <div class="md:col-span-5 flex items-center md:justify-center gap-2 min-w-0">
-            <span class="md:hidden text-[10px] font-black text-gray-400 uppercase w-16 shrink-0">내용</span>
-            <span class="text-sm font-medium text-gray-500 truncate  max-w-xs md:max-w-md">{{ log.details || '-' }}</span>
-          </div>
-
-          <!-- Arrow -->
-          <div class="md:col-span-1 flex items-center justify-end md:justify-center">
-            <i class="ph-bold ph-magnifying-glass-plus text-gray-300 group-hover:text-indigo-500 transition-colors text-xl"></i>
-          </div>
-        </div>
-
-        <!-- Empty State -->
-        <div v-if="!isLoading && filteredLogs.length === 0" class="py-32 text-center">
-          <div class="inline-flex p-5 rounded-full bg-white shadow-sm border border-gray-100 mb-4">
-            <i class="ph-bold ph-terminal text-gray-200 text-5xl"></i>
-          </div>
-          <p class="text-gray-400 font-black text-lg">기록이 없습니다.</p>
-        </div>
-      </div>
-    </div>
-
-    <!-- Log Detail Modal -->
-    <Teleport to="body">
-      <transition name="modal-fade">
-        <div v-if="detailLog" class="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm transition-all duration-300">
-          <div class="absolute inset-0 bg-gray-900/60"></div>
-          <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col overflow-hidden transform transition-all duration-300 scale-100 opacity-100">
-            <div class="px-6 py-5 border-b border-gray-100 bg-indigo-50/30 flex justify-between items-center shrink-0">
-              <div class="flex items-center gap-3">
-                <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-                  <i class="ph-bold ph-info text-xl"></i>
-                </div>
-                <h3 class="text-xl font-black text-gray-900">로그 상세 정보</h3>
-              </div>
-            </div>
-            
-            <div class="flex-1 overflow-y-auto p-6 space-y-6">
-              <div class="grid grid-cols-2 gap-4">
-                <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100 shadow-inner">
-                  <p class="text-[10px] font-black text-gray-400 uppercase mb-1">발생 시각</p>
-                  <p class="text-sm font-bold text-gray-800 font-mono">{{ detailLog.timestamp }}</p>
-                </div>
-                <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100 shadow-inner">
-                  <p class="text-[10px] font-black text-gray-400 uppercase mb-1">액션 유형</p>
-                  <p class="text-sm font-black text-indigo-600 break-all">{{ detailLog.action }}</p>
-                </div>
-              </div>
-              
-              <div class="bg-gray-900 p-6 rounded-2xl border border-gray-800 shadow-inner">
-                <p class="text-[10px] font-black text-gray-500 uppercase mb-3">상세 데이터 (JSON)</p>
-                <pre class="text-xs text-emerald-400 font-mono whitespace-pre-wrap leading-relaxed overflow-x-auto">{{ formatJson(detailLog.details) }}</pre>
-              </div>
-            </div>
-
-            <div class="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end shrink-0">
-              <button @click="detailLog = null" class="px-8 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl font-bold shadow-sm hover:bg-gray-50 transition-all text-sm">
-                닫기
-              </button>
-            </div>
-          </div>
-        </div>
-      </transition>
-    </Teleport>
+    <AppModal :open="!!detailLog" title="로그 상세 정보" size="max-w-2xl" @close="detailLog = null">
+      <template v-if="detailLog">
+        <dl class="group-box list">
+          <div class="row flex items-center justify-between gap-4"><dt class="shrink-0 text-gray-500">발생 시각</dt><dd class="text-right">{{ detailLog.timestamp }}</dd></div>
+          <div class="row flex items-center justify-between gap-4"><dt class="shrink-0 text-gray-500">액션 유형</dt><dd class="text-right font-bold break-all">{{ detailLog.action }}</dd></div>
+        </dl>
+        <p class="field-label pt-5">상세 데이터 (JSON)</p>
+        <pre class="group-box p-4 text-[13px] leading-relaxed whitespace-pre-wrap break-all" style="font-family: var(--font-code)">{{ formatJson(detailLog.details) }}</pre>
+      </template>
+      <template #footer><button type="button" @click="detailLog = null" class="btn btn-gray grow">닫기</button></template>
+    </AppModal>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useStore } from '../composables/useStore';
 import { useDialog } from '../composables/useDialog';
-import { useHeaderCollapse } from '../composables/useHeaderCollapse';
+import AppModal from '../components/ui/AppModal.vue';
+import AppSelect from '../components/ui/AppSelect.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SearchField from '../components/ui/SearchField.vue';
 import { downloadCsvFile, todayStamp } from '../composables/useCsv';
 
 const { systemLogs: logs } = useStore();
@@ -163,9 +57,13 @@ const { alert } = useDialog();
 
 const isLoading = ref(false);
 const detailLog = ref(null);
-const { isHeaderExpanded } = useHeaderCollapse('logs');
 const searchQuery = ref('');
 const statusFilter = ref('all');
+const STATUS_OPTIONS = [
+  { value: 'all', label: '전체 상태' },
+  { value: 'success', label: '성공 (Success)' },
+  { value: 'error', label: '오류 (Error)' },
+];
 
 const filteredLogs = computed(() => {
   let list = [...logs.value];
@@ -183,12 +81,6 @@ const filteredLogs = computed(() => {
 
   return list;
 });
-
-const handleEsc = (e) => {
-  if (e.key === 'Escape' && detailLog.value) {
-    detailLog.value = null;
-  }
-};
 
 const fetchLogs = () => {
   isLoading.value = true;
@@ -227,12 +119,12 @@ const downloadCsv = () => {
 };
 
 const getActionClass = (action) => {
-  if (!action) return 'bg-gray-50 text-gray-400 border-gray-200';
+  if (!action) return 'badge-gray';
   const a = action.toUpperCase();
-  if (a.includes('ERROR')) return 'bg-red-50 text-red-600 border-red-100';
-  if (a.includes('ADD') || a.includes('BATCH')) return 'bg-emerald-50 text-emerald-600 border-emerald-100';
-  if (a.includes('WEBHOOK')) return 'bg-amber-50 text-amber-600 border-amber-100';
-  return 'bg-blue-50 text-blue-600 border-blue-100';
+  if (a.includes('ERROR')) return 'badge-red';
+  if (a.includes('ADD') || a.includes('BATCH')) return 'badge-green';
+  if (a.includes('WEBHOOK')) return 'badge-amber';
+  return 'badge-blue';
 };
 
 const formatFullDate = (ts) => {
@@ -252,20 +144,5 @@ const formatJson = (details) => {
   }
 };
 
-onMounted(() => {
-  window.addEventListener('keydown', handleEsc);
-  fetchLogs();
-});
-
-onUnmounted(() => window.removeEventListener('keydown', handleEsc));
+onMounted(fetchLogs);
 </script>
-
-<style scoped>
-.modal-fade-enter-active, .modal-fade-leave-active {
-  transition: all 0.3s ease;
-}
-.modal-fade-enter-from, .modal-leave-to {
-  opacity: 0;
-  transform: scale(0.95);
-}
-</style>

@@ -1,131 +1,40 @@
 <template>
-  <div id="reward-page" class="space-y-0 pb-6">
-    <!-- Unified Header Section (Sticky) -->
-    <div class="sticky top-28 md:top-16 z-30 bg-white">
-      <!-- Page Title & Primary Actions (Indigo Style) -->
-      <div class="px-6 py-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100 gap-4">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-            <i class="ph-bold ph-gift text-xl"></i>
-          </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">리워드</h2>
-          <button @click="isHeaderExpanded = !isHeaderExpanded" class="md:hidden p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" :title="isHeaderExpanded ? '메뉴 접기' : '메뉴 펼치기'">
-            <i class="ph-bold" :class="isHeaderExpanded ? 'ph-caret-up' : 'ph-caret-down'"></i>
-          </button>
-        </div>
-
-        <div class="flex-wrap items-center gap-2 sm:gap-3" :class="isHeaderExpanded ? 'flex' : 'hidden md:flex'">
-          <!-- Search Member -->
-          <div class="relative group flex-1 min-w-[160px] sm:flex-none">
-            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <i class="ph-bold ph-magnifying-glass text-gray-400 group-focus-within:text-indigo-500 transition-colors"></i>
-            </div>
-            <input
-              v-model="searchQuery"
-              type="text"
-              placeholder="멤버 이름 검색"
-              class="pl-9 pr-4 py-2 bg-white border border-gray-200 focus:border-indigo-500 rounded-xl outline-none text-sm font-bold text-gray-900 shadow-sm transition-all w-full sm:w-48"
-            />
-          </div>
-
-          <button @click="fetchRewards" :disabled="isLoading" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0" title="로그 새로고침">
-            <i class="ph-bold ph-arrows-clockwise text-gray-500 text-xl" :class="{ 'animate-spin': isLoading }"></i>
-          </button>
-          <button v-if="isSuperAdmin" @click="isRecommendationOpen = true" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-white border border-indigo-200 text-indigo-600 rounded-xl hover:bg-indigo-50 transition-all shadow-sm active:scale-95 shrink-0">
-            <i class="ph-bold ph-magic-wand text-lg"></i>
-            <span class="font-black text-sm whitespace-nowrap">추천 받기</span>
-          </button>
-          <button v-if="isSuperAdmin" @click="openAddModal" class="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-100 active:scale-95 shrink-0">
-            <i class="ph-bold ph-plus text-lg"></i>
-            <span class="font-black text-sm whitespace-nowrap">지급 등록</span>
-          </button>
-
-          <button @click="takeScreenshot" :disabled="rewards.length === 0" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0" title="이미지 복사">
-            <i class="ph-bold ph-camera text-gray-500 text-xl"></i>
-          </button>
-
-          <button @click="downloadCsv" :disabled="rewards.length === 0" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50 shrink-0" title="CSV 다운로드">
-            <i class="ph-bold ph-download-simple text-gray-500 text-xl"></i>
-          </button>
-        </div>
+  <div id="reward-page" class="page">
+    <PageHeader title="리워드" collapse-key="rewards">
+      <SearchField v-model="searchQuery" placeholder="멤버 이름 검색" />
+      <button v-if="isSuperAdmin" type="button" @click="isRecommendationOpen = true" class="btn glass-capsule no-capture"><i class="ph ph-magic-wand" aria-hidden="true"></i>추천 받기</button>
+      <button v-if="isSuperAdmin" type="button" @click="openAddModal" class="btn btn-primary no-capture"><i class="ph-bold ph-plus" aria-hidden="true"></i>지급 등록</button>
+      <div class="tools glass-capsule">
+        <button type="button" @click="fetchRewards" :disabled="isLoading" class="tbtn" title="로그 새로고침" aria-label="로그 새로고침"><i class="ph ph-arrows-clockwise" :class="{ 'animate-spin': isLoading }" aria-hidden="true"></i></button>
+        <button type="button" @click="takeScreenshot" :disabled="rewards.length === 0" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph ph-camera" aria-hidden="true"></i></button>
+        <button type="button" @click="downloadCsv" :disabled="rewards.length === 0" class="tbtn" title="CSV 다운로드" aria-label="CSV 다운로드"><i class="ph ph-download-simple" aria-hidden="true"></i></button>
       </div>
-
-      <!-- List Header (Sticky Bottom Part) -->
-      <div class="bg-gray-50/95 backdrop-blur-sm pt-4 px-6 pb-3 border-x border-gray-100" :class="isHeaderExpanded ? '' : 'hidden md:block'">
-        <!-- Quick Summary Bar -->
-        <div v-if="rewards.length > 0" class="flex flex-wrap items-center gap-3 sm:gap-6 mb-4 px-2">
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] font-black text-gray-400 uppercase tracking-widest whitespace-nowrap">총 지급 건수</span>
-            <span class="text-sm font-black text-gray-900 whitespace-nowrap">{{ rewards.length }}건</span>
-          </div>
-          <div class="h-3 w-px bg-gray-200"></div>
-          <div class="flex items-center gap-2">
-            <span class="text-[10px] font-black text-indigo-400 uppercase tracking-widest whitespace-nowrap">총 지급액</span>
-            <span class="text-sm font-black text-indigo-600 whitespace-nowrap">{{ totalRewardAmount.toLocaleString() }}원</span>
-          </div>
+      <template #below>
+        <p v-if="rewards.length > 0" class="note px-1 md:pb-3 tabular-nums">총 지급 건수 <b class="text-gray-900">{{ rewards.length }}건</b><span class="mx-2 text-gray-300">|</span>총 지급액 <b class="text-[color:var(--accent)]">{{ totalRewardAmount.toLocaleString() }}원</b></p>
+        <div class="cols row-go hidden md:grid grid-cols-12 gap-4">
+          <div class="col-span-2">지급 대상</div>
+          <div class="col-span-2">지급 일자</div>
+          <div class="col-span-2 text-right lg:pr-6">금액</div>
+          <div class="col-span-6">설명</div>
         </div>
+      </template>
+    </PageHeader>
 
-        <div class="hidden md:grid grid-cols-12 gap-4 px-8 py-3 bg-gray-100 rounded-xl text-[11px] font-black text-gray-400 uppercase tracking-widest shadow-sm border border-gray-200">
-          <div class="col-span-2 text-center">지급 대상</div>
-          <div class="col-span-2 text-center">지급 일자</div>
-          <div class="col-span-2 text-center">금액</div>
-          <div class="col-span-5 text-center">설명</div>
-          <div class="col-span-1"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Main Content Area -->
-    <div id="reward-capture-area" class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl overflow-hidden min-h-[500px]">
-      <div v-if="isLoading && rewards.length === 0" class="py-32 flex flex-col items-center justify-center text-center">
-        <i class="ph-bold ph-spinner animate-spin text-indigo-600 text-5xl mb-4"></i>
-        <p class="text-indigo-800 font-black">데이터를 불러오는 중입니다...</p>
-      </div>
-
-      <div v-else class="px-6 pb-6 space-y-3 pt-1">
+    <div class="group-box list">
+      <div v-if="isLoading && rewards.length === 0" class="empty"><i class="ph ph-spinner animate-spin" aria-hidden="true"></i>데이터를 불러오는 중입니다...</div>
+      <template v-else>
         <div
-          v-for="reward in sortedRewards"
-          :key="reward.id"
-          @click="openEditModal(reward)"
-          :class="['bg-white p-5 md:px-8 md:py-4 rounded-2xl border border-gray-100 shadow-sm hover:border-indigo-200 transition-all cursor-pointer group flex flex-col md:grid md:grid-cols-12 md:items-center gap-2 md:gap-4', { 'animate-highlight': recentlyAddedIds.includes(reward.id) }]"
+          v-for="reward in sortedRewards" :key="reward.id" @click="openEditModal(reward)"
+          class="row row-tap row-go grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-12 items-center gap-x-4 gap-y-0.5" :class="{ 'animate-highlight': recentlyAddedIds.includes(reward.id) }"
         >
-          <!-- Member Name -->
-          <div class="md:col-span-2 flex items-center md:justify-center gap-3">
-            <span class="font-bold text-gray-900 text-base">{{ getMemberName(reward.member_id) }}</span>
-          </div>
-
-          <!-- Reward Date -->
-          <div class="md:col-span-2 flex items-center md:justify-center gap-2">
-            <span class="md:hidden text-[10px] font-black text-gray-400 uppercase w-16 shrink-0">지급 일자</span>
-            <span class="text-sm font-bold text-gray-600 font-mono bg-gray-50 px-2 py-1 rounded-lg border border-gray-100">{{ reward.reward_date }}</span>
-          </div>
-
-          <!-- Amount -->
-          <div class="md:col-span-2 flex items-center md:justify-center gap-2">
-            <span class="md:hidden text-[10px] font-black text-gray-400 uppercase w-16 shrink-0">금액</span>
-            <span class="text-base font-black text-indigo-600">{{ Number(reward.amount).toLocaleString() }}원</span>
-          </div>
-
-          <!-- Description -->
-          <div class="md:col-span-5 flex items-center md:justify-center gap-2 min-w-0">
-            <span class="md:hidden text-[10px] font-black text-gray-400 uppercase w-16 shrink-0">설명</span>
-            <span class="text-sm font-medium text-gray-500 truncate  max-w-xs md:max-w-md">{{ reward.description || '-' }}</span>
-          </div>
-
-          <!-- Caret -->
-          <div class="md:col-span-1 flex items-center justify-end">
-            <i class="ph-bold ph-caret-right text-gray-300 group-hover:text-indigo-400 transition-colors"></i>
-          </div>
+          <div class="md:col-span-2 min-w-0 font-bold text-[17px] md:text-[length:inherit]">{{ getMemberName(reward.member_id) }}</div>
+          <div class="col-span-2 order-3 md:order-none text-gray-500 text-[13px] md:text-[length:inherit]">{{ reward.reward_date }}</div>
+          <div class="md:col-span-2 md:text-right lg:pr-6 whitespace-nowrap font-bold text-[color:var(--accent)]">{{ Number(reward.amount).toLocaleString() }}원</div>
+          <div class="col-span-2 md:col-span-6 order-4 md:order-none min-w-0 truncate text-gray-600">{{ reward.description || '-' }}</div>
+          <i class="chev ph-bold ph-caret-right no-capture" aria-hidden="true"></i>
         </div>
-
-        <!-- Empty State -->
-        <div v-if="!isLoading && sortedRewards.length === 0" class="py-32 text-center">
-          <div class="inline-flex p-5 rounded-full bg-white shadow-sm border border-gray-100 mb-4">
-            <i class="ph-bold ph-gift text-gray-200 text-5xl"></i>
-          </div>
-          <p class="text-gray-400 font-black text-lg">기록이 없습니다.</p>
-        </div>
-      </div>
+        <div v-if="sortedRewards.length === 0" class="empty"><i class="ph ph-gift" aria-hidden="true"></i>기록이 없습니다.</div>
+      </template>
     </div>
 
     <!-- Reward Modal -->
@@ -153,7 +62,8 @@
 import { ref, computed, onMounted } from 'vue';
 import { useStore } from '../composables/useStore';
 import { useDialog } from '../composables/useDialog';
-import { useHeaderCollapse } from '../composables/useHeaderCollapse';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SearchField from '../components/ui/SearchField.vue';
 import ModalReward from '../components/ModalReward.vue';
 import ModalRewardRecommendation from '../components/ModalRewardRecommendation.vue';
 import { downloadCsvFile, todayStamp } from '../composables/useCsv';
@@ -167,7 +77,6 @@ const isProcessing = ref(false);
 const isModalOpen = ref(false);
 const isRecommendationOpen = ref(false);
 const prefillData = ref(null);
-const { isHeaderExpanded } = useHeaderCollapse('rewards');
 const searchQuery = ref('');
 const recentlyAddedIds = ref([]);
 
@@ -346,7 +255,7 @@ const handleModalDelete = async (id) => {
 
 const { captureElement } = useScreenshot();
 const takeScreenshot = () => captureElement(
-  [{ id: 'gnb-capture', bg: '#ffffff' }, { id: 'reward-page' }],
+  [{ id: 'gnb-capture' }, { id: 'reward-page' }],
   `jsog_rewards_${todayStamp()}.png`
 );
 

@@ -1,63 +1,53 @@
 <template>
-  <div class="space-y-0 pb-6">
-    <div class="sticky top-28 md:top-16 z-30 bg-white">
-      <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100 gap-4">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-            <i class="ph-bold ph-chart-bar text-xl"></i>
-          </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">리포트</h2>
-        </div>
-        <select v-if="years.length > 0" v-model="year" aria-label="연도" class="bg-white border-2 border-indigo-100 rounded-xl px-3 py-2 text-indigo-700 font-bold outline-none cursor-pointer focus:border-indigo-500">
-          <option v-for="y in years" :key="y" :value="y">{{ y }}년</option>
-        </select>
-      </div>
-    </div>
+  <div class="page">
+    <PageHeader title="리포트">
+      <AppSelect v-if="years.length > 0" v-model="year" :options="years.map((y) => ({ value: y, label: `${y}년` }))" aria-label="연도" class="pop-btn glass-capsule" />
+    </PageHeader>
 
-    <div class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl p-4 sm:p-6 min-h-[400px]">
-      <div v-if="!report" class="py-24 text-center text-gray-400 font-bold">{{ isLoading ? '불러오는 중입니다.' : '인증 기록이 없습니다.' }}</div>
+    <div>
+      <div v-if="!report" class="group-box empty">{{ isLoading ? '불러오는 중입니다.' : '인증 기록이 없습니다.' }}</div>
 
       <div v-else class="space-y-6 break-keep">
         <YearRecap :year="year" />
 
-        <div v-if="report.inProgress || report.gaps.length > 0" class="bg-amber-50 border border-amber-100 rounded-2xl px-5 py-4 text-xs font-bold text-amber-800 leading-relaxed space-y-1">
+        <div v-if="report.inProgress || report.gaps.length > 0" class="rounded-2xl px-5 py-4 text-[13px] leading-relaxed space-y-1 bg-amber-100/60 text-amber-900">
           <p v-if="report.inProgress">{{ year }}년은 진행 중입니다. 작년과의 비교는 작년 같은 주차까지만 셉니다.</p>
           <p v-if="emptyMonths">{{ emptyMonths }}은 상세 기록이 없어 종목·시간 집계에서 제외됩니다.</p>
           <p v-for="g in partialGaps" :key="g.month">{{ g.month }}월은 인증 {{ g.count }}회 중 {{ g.missing }}회의 상세 기록이 없어 종목·시간 집계에 일부만 들어갑니다.</p>
         </div>
 
         <!-- 전체 요약 -->
-        <section class="space-y-4">
-          <h3 class="text-lg font-black text-gray-800">{{ year }}년 전체 요약</h3>
+        <section class="space-y-3">
+          <h2 class="sec-title">{{ year }}년 전체 요약</h2>
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <div v-for="s in summary" :key="s.label" class="bg-white p-4 sm:p-6 rounded-2xl border border-gray-100 shadow-sm">
-              <p class="text-[11px] font-black text-gray-400 mb-1">{{ s.label }}</p>
-              <p class="text-xl sm:text-2xl font-black text-gray-900">{{ s.value }}</p>
-              <p v-if="s.sub" class="text-xs font-bold text-gray-400 mt-1">{{ s.sub }}</p>
+            <div v-for="s in summary" :key="s.label" class="group-box p-4 sm:p-5">
+              <p class="text-[13px] leading-[18px] font-medium text-gray-500 mb-0.5">{{ s.label }}</p>
+              <p class="stat-value">{{ s.value }}</p>
+              <p v-if="s.sub" class="note mt-1">{{ s.sub }}</p>
             </div>
           </div>
-          <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-            <h4 class="font-black text-gray-800 mb-4">📅 월별 인증 횟수</h4>
+          <div class="group-box pad">
+            <h3 class="box-title mb-4">📅 월별 인증 횟수</h3>
             <div class="relative h-64"><canvas ref="totalCanvas" role="img" :aria-label="`${year}년 월별 인증 횟수 막대그래프`"></canvas></div>
           </div>
         </section>
 
         <!-- 연간 순위 -->
-        <section class="space-y-4">
-          <h3 class="text-lg font-black text-gray-800">연간 순위</h3>
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-            <div v-for="r in rankings" :key="r.title" class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800">{{ r.title }}</h4>
-              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">{{ r.note }}</p>
-              <p v-if="r.rows.length === 0" class="py-8 text-center text-gray-400 font-bold">상세 기록이 없습니다.</p>
+        <section class="space-y-3">
+          <h2 class="sec-title">연간 순위</h2>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+            <div v-for="r in rankings" :key="r.title" class="group-box pad">
+              <h3 class="box-title">{{ r.title }}</h3>
+              <p class="note mt-1 mb-4">{{ r.note }}</p>
+              <p v-if="r.rows.length === 0" class="py-8 text-center note">상세 기록이 없습니다.</p>
               <ol class="space-y-3">
                 <li v-for="row in r.rows" :key="row.id">
                   <div class="flex items-baseline justify-between gap-3 text-sm">
-                    <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-6 text-gray-400 font-black">{{ row.rank }}</span>{{ row.name }}</span>
-                    <span class="shrink-0 font-black text-indigo-600">{{ row.text }}</span>
+                    <span class="font-medium min-w-0"><span class="inline-block w-6 text-gray-500 tabular-nums">{{ row.rank }}</span>{{ row.name }}</span>
+                    <span class="shrink-0 font-bold text-indigo-600 tabular-nums">{{ row.text }}</span>
                   </div>
-                  <div class="mt-1 ml-6 h-2 rounded-full bg-gray-100">
-                    <div class="h-2 rounded-full bg-indigo-500" :style="{ width: `${(row.value / r.rows[0].value) * 100}%` }"></div>
+                  <div class="mt-1.5 ml-6 h-1.5 rounded-full bg-gray-100">
+                    <div class="h-1.5 rounded-full bg-indigo-500" :style="{ width: `${(row.value / r.rows[0].value) * 100}%` }"></div>
                   </div>
                 </li>
               </ol>
@@ -66,64 +56,64 @@
         </section>
 
         <!-- 종목 -->
-        <section class="space-y-4">
-          <h3 class="text-lg font-black text-gray-800">종목</h3>
-          <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-            <h4 class="font-black text-gray-800">⭐️ 분기별 인기 운동</h4>
-            <p class="text-xs font-bold text-gray-400 mt-1 mb-4">횟수 3위까지입니다. 비슷한 이름은 한 종목으로 합쳤습니다(춤 → 댄스, 조깅 → 러닝 등).</p>
+        <section class="space-y-3">
+          <h2 class="sec-title">종목</h2>
+          <div class="group-box pad">
+            <h3 class="box-title">⭐️ 분기별 인기 운동</h3>
+            <p class="note mt-1 mb-4">횟수 3위까지입니다. 비슷한 이름은 한 종목으로 합쳤습니다(춤 → 댄스, 조깅 → 러닝 등).</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div v-for="(list, i) in report.quarterTypes" :key="i" class="bg-gray-50 rounded-2xl border border-gray-100 p-4">
-                <h5 class="text-xs font-black text-gray-500 mb-2">{{ i + 1 }}분기</h5>
-                <p v-if="list.length === 0" class="text-sm font-bold text-gray-400">기록 없음</p>
+              <div v-for="(list, i) in report.quarterTypes" :key="i" class="bg-gray-50 rounded-[14px] p-4">
+                <h4 class="text-[13px] font-bold text-gray-500 mb-2">{{ i + 1 }}분기</h4>
+                <p v-if="list.length === 0" class="note">기록 없음</p>
                 <ol v-else class="space-y-1.5">
                   <li v-for="t in list" :key="t.type" class="flex items-baseline justify-between gap-2 text-sm">
-                    <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-5 text-gray-400 font-black">{{ t.rank }}</span>{{ t.type }}</span>
-                    <span class="shrink-0 font-black text-indigo-600">{{ t.count }}회</span>
+                    <span class="font-medium min-w-0"><span class="inline-block w-5 text-gray-500 tabular-nums">{{ t.rank }}</span>{{ t.type }}</span>
+                    <span class="shrink-0 font-bold text-indigo-600 tabular-nums">{{ t.count }}회</span>
                   </li>
                 </ol>
               </div>
             </div>
           </div>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-            <div v-for="c in typeCards" :key="c.title" class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800">{{ c.title }}</h4>
-              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">{{ c.note }}</p>
-              <p v-if="!c.rows?.length" class="py-8 text-center text-gray-400 font-bold">{{ c.rows ? '조건에 맞는 종목이 없습니다.' : c.missing }}</p>
-              <ol v-else class="divide-y divide-gray-100">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+            <div v-for="c in typeCards" :key="c.title" class="group-box pad">
+              <h3 class="box-title">{{ c.title }}</h3>
+              <p class="note mt-1 mb-4">{{ c.note }}</p>
+              <p v-if="!c.rows?.length" class="py-8 text-center note">{{ c.rows ? '조건에 맞는 종목이 없습니다.' : c.missing }}</p>
+              <ol v-else class="list list-plain">
                 <li v-for="(t, i) in c.rows" :key="t.type" class="py-3 flex items-center justify-between gap-3">
-                  <span class="font-bold text-gray-900 text-sm"><span v-if="c.ranked" class="inline-block w-6 text-gray-400 font-black">{{ i + 1 }}</span>{{ t.type }}</span>
+                  <span class="font-medium text-sm"><span v-if="c.ranked" class="inline-block w-6 text-gray-500 tabular-nums">{{ i + 1 }}</span>{{ t.type }}</span>
                   <span class="text-right shrink-0">
-                    <span class="block text-sm font-black" :class="c.color">{{ t.main }}</span>
-                    <span class="block text-xs font-bold text-gray-400">{{ t.sub }}</span>
+                    <span class="block text-sm font-bold tabular-nums" :class="c.color">{{ t.main }}</span>
+                    <span class="block note">{{ t.sub }}</span>
                   </span>
                 </li>
               </ol>
             </div>
           </div>
-          <p v-if="report.unknownCount > 0" class="text-xs font-bold text-gray-400">종류를 알 수 없는 기록 {{ report.unknownCount }}회는 모든 종목 순위에서 뺐습니다.</p>
+          <p v-if="report.unknownCount > 0" class="note px-1">종류를 알 수 없는 기록 {{ report.unknownCount }}회는 모든 종목 순위에서 뺐습니다.</p>
         </section>
 
         <!-- 개인 -->
-        <section class="space-y-4">
-          <h3 class="text-lg font-black text-gray-800">내 리포트</h3>
+        <section class="space-y-3">
+          <h2 class="sec-title">내 리포트</h2>
           <template v-if="person">
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              <div v-for="s in personSummary" :key="s.label" class="bg-white p-4 sm:p-6 rounded-2xl border border-gray-100 shadow-sm">
-                <p class="text-[11px] font-black text-gray-400 mb-1">{{ s.label }}</p>
-                <p class="text-xl sm:text-2xl font-black text-gray-900">{{ s.value }}</p>
-                <p v-for="line in s.subs" :key="line" class="text-xs font-bold text-gray-400 mt-1">{{ line }}</p>
+              <div v-for="s in personSummary" :key="s.label" class="group-box p-4 sm:p-5">
+                <p class="text-[13px] leading-[18px] font-medium text-gray-500 mb-0.5">{{ s.label }}</p>
+                <p class="stat-value">{{ s.value }}</p>
+                <p v-for="line in s.subs" :key="line" class="note mt-1">{{ line }}</p>
               </div>
             </div>
-            <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800 mb-4">📈 내 월별 인증 횟수</h4>
+            <div class="group-box pad">
+              <h3 class="box-title mb-4">📈 내 월별 인증 횟수</h3>
               <div class="relative h-56"><canvas ref="personCanvas" role="img" :aria-label="`내 ${year}년 월별 인증 횟수 막대그래프`"></canvas></div>
             </div>
-            <p class="text-xs font-bold text-gray-400 leading-relaxed">
+            <p class="note px-1">
               순위는 {{ year }}년에 1회 이상 인증한 회원 기준이고 같은 값은 같은 순위입니다. 주 평균은 가입한 주부터 휴식주를 뺀 {{ person.weekCount }}주로 나눴습니다.
               <template v-if="person.missing > 0">상세 기록이 없는 {{ person.missing }}회는 운동 시간과 최애 운동에 들어가지 않습니다.</template>
             </p>
           </template>
-          <p v-else class="bg-white px-5 py-10 rounded-3xl border border-gray-100 shadow-sm text-center text-gray-400 font-bold">{{ noPersonText }}</p>
+          <p v-else class="group-box px-5 py-10 text-center note">{{ noPersonText }}</p>
         </section>
       </div>
     </div>
@@ -133,6 +123,8 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import YearRecap from '../components/YearRecap.vue';
+import AppSelect from '../components/ui/AppSelect.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import { useStore } from '../composables/useStore';
 import { DEVOTED_MIN_COUNT, LONGEST_MIN_COUNT, STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
 
@@ -233,12 +225,12 @@ const draw = (key, canvas, datasets) => {
     options: {
       responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: { display: datasets.length > 1, position: 'bottom', labels: { boxWidth: 10, padding: 15, font: { weight: 'bold', size: 11 }, usePointStyle: true } },
-        tooltip: { backgroundColor: '#1e1b4b', padding: 12, callbacks: { label: (c) => `${c.dataset.label}: ${c.raw}회` } },
+        legend: { display: datasets.length > 1, position: 'bottom', labels: { boxWidth: 10, padding: 15, font: { weight: 500, size: 11 }, usePointStyle: true } },
+        tooltip: { backgroundColor: 'rgba(44, 44, 46, 0.95)', padding: 12, callbacks: { label: (c) => `${c.dataset.label}: ${c.raw}회` } },
       },
       scales: {
-        y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { precision: 0, font: { weight: 'bold' }, color: '#94a3b8' } },
-        x: { grid: { display: false }, ticks: { font: { weight: 'bold' }, color: '#64748b' } },
+        y: { beginAtZero: true, grid: { color: 'rgba(60, 60, 67, 0.12)' }, ticks: { precision: 0, font: { weight: 500 }, color: '#6c6c70' } },
+        x: { grid: { display: false }, ticks: { font: { weight: 500 }, color: '#6c6c70' } },
       },
     },
   });

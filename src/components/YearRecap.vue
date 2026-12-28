@@ -1,11 +1,12 @@
 <template>
   <div v-if="hasRecords">
-    <button ref="opener" type="button" aria-haspopup="dialog" @click="open" class="w-full flex items-center gap-4 text-left rounded-3xl px-5 py-4 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 text-indigo-950 transition active:scale-[0.99] outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 break-keep">
-      <span class="shrink-0 w-11 h-11 rounded-full bg-indigo-600 text-white flex items-center justify-center"><i class="ph-fill ph-play text-xl" aria-hidden="true"></i></span>
-      <span class="min-w-0">
-        <span class="block text-lg font-black tracking-tight">{{ year }} 돌아보기</span>
-        <span class="block text-xs font-bold text-indigo-700 mt-0.5">{{ year }}년 운동 기록, 카드로 넘겨 봐요</span>
+    <button ref="opener" type="button" aria-haspopup="dialog" @click="open" class="group-box w-full flex items-center gap-4 text-left px-5 py-4 break-keep">
+      <span class="app-icon" aria-hidden="true"><i class="ph-fill ph-play"></i></span>
+      <span class="min-w-0 flex-1">
+        <span class="block box-title">{{ year }} 돌아보기</span>
+        <span class="block note">{{ year }}년 운동 기록, 카드로 넘겨 봐요</span>
       </span>
+      <i class="chev ph-bold ph-caret-right" aria-hidden="true"></i>
     </button>
 
     <Teleport to="body">
@@ -39,7 +40,7 @@
                     </template>
 
                     <template v-else-if="card.key === 'count'">
-                      <p class="mt-3 text-xl font-black">운동 인증했어요</p>
+                      <p class="mt-3 text-xl font-black">운동했어요</p>
                       <p :class="SUB" class="mt-1">일주일에 평균 {{ card.weeklyAverage.toFixed(1) }}회</p>
                       <p v-if="card.compare" :class="SUB">{{ card.compare.percent ? `상위 ${card.compare.percent}% · ` : '' }}중간값 {{ card.compare.median.toLocaleString() }}회</p>
                       <p v-if="card.joinedMonth" class="mt-1 text-xs font-bold leading-relaxed">{{ card.joinedMonth }}월에 합류해서 연간 순위는 낮게 나와요. 너무 신경 쓰지 마세요!</p>
@@ -145,24 +146,21 @@
                       <p v-if="card.partial && card.topType" :class="NOTE">운동 종류는 상세 기록이 있는 것만 셌어요.</p>
                     </template>
 
-                    <!-- 저장되는 이미지라 움직이는 효과를 넣지 않는다. 캡처가 모든 글을 한 줄로 묶어서(useScreenshot NO_WRAP_CSS) 길 수 있는 글은 인라인 !important 로 되돌린다. 글자색 등 바깥에서 물려받는 값도 캡처에는 없으니 여기 직접 쓴다 -->
+                    <!-- 저장되는 이미지는 recapImage.js 가 따로 그린다. 여기를 바꾸면 거기도 맞춘다 -->
                     <div v-else-if="card.key === 'summary'" class="recap-fit w-full max-w-sm">
-                      <div id="recap-share" class="recap-share">
-                        <i class="recap-share-icon ph-fill" :class="look.icon" aria-hidden="true"></i>
-                        <div id="recap-summary" class="relative w-full rounded-3xl p-5 text-white break-keep [overflow-wrap:anywhere] bg-gradient-to-br from-indigo-600 to-indigo-800">
-                          <p class="text-xs font-black text-indigo-100">주삼오공 · {{ period }}</p>
-                          <p style="white-space: normal !important" class="mt-1 text-2xl font-black leading-tight">{{ owner }} {{ year }}년</p>
-                          <p class="mt-3 font-black tracking-tighter leading-none text-amber-300"><span class="text-6xl">{{ (byKey.count?.count ?? byKey.club.total).toLocaleString() }}</span><span class="text-2xl ml-1">회 인증</span></p>
-                          <dl class="mt-4 border-t border-white/20">
-                            <div v-for="[label, value, detail] in summaryRows" :key="label" class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 py-2 border-b border-white/20 last:border-0">
-                              <dt class="shrink-0 text-sm font-bold text-indigo-100">{{ label }}</dt>
-                              <dd style="white-space: normal !important" class="text-right text-base font-black">{{ value }}</dd>
-                              <!-- 길 수 있는 글은 아래 줄에 왼쪽부터 카드 폭 전체로 -->
-                              <dd v-if="detail" style="white-space: normal !important" class="col-span-2 mt-0.5 text-sm font-bold leading-snug">{{ detail }}</dd>
-                            </div>
-                          </dl>
-                          <p v-if="summaryPartial" style="white-space: normal !important" class="mt-3 text-xs font-bold text-indigo-100">시간과 종류는 상세 기록이 있는 것만 셌어요.</p>
-                        </div>
+                      <div id="recap-summary" class="relative w-full rounded-3xl p-5 text-white break-keep [overflow-wrap:anywhere] bg-gradient-to-br from-indigo-600 to-indigo-800">
+                        <p class="text-xs font-black text-indigo-100">주삼오공 · {{ period }}</p>
+                        <p class="mt-1 text-2xl font-black leading-tight">{{ owner }} {{ year }}년</p>
+                        <p class="mt-3 font-black tracking-tighter leading-none text-amber-300"><span class="text-6xl">{{ (byKey.count?.count ?? byKey.club.total).toLocaleString() }}</span><span class="text-2xl ml-1">회 인증</span></p>
+                        <dl class="mt-4 border-t border-white/20">
+                          <div v-for="[label, value, detail] in summaryRows" :key="label" class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 py-2 border-b border-white/20 last:border-0">
+                            <dt class="shrink-0 text-sm font-bold text-indigo-100">{{ label }}</dt>
+                            <dd class="text-right text-base font-black">{{ value }}</dd>
+                            <!-- 길 수 있는 글은 아래 줄에 왼쪽부터 카드 폭 전체로 -->
+                            <dd v-if="detail" class="col-span-2 mt-0.5 text-sm font-bold leading-snug">{{ detail }}</dd>
+                          </div>
+                        </dl>
+                        <p v-if="summaryPartial" class="mt-3 text-xs font-bold text-indigo-100">{{ PARTIAL_NOTE }}</p>
                       </div>
                     </div>
                   </div>
@@ -184,8 +182,8 @@
 
           <div class="relative flex items-center justify-between gap-3 px-4 py-2">
             <button type="button" aria-label="이전 카드" :aria-disabled="index === 0" @click="go(-1)" :class="[ROUND_BUTTON, { 'opacity-30': index === 0 }]"><i class="ph-bold ph-caret-left text-xl" aria-hidden="true"></i></button>
-            <button v-if="card.key === 'summary'" type="button" :disabled="isCapturing" @click="save" class="h-11 px-5 rounded-full bg-white text-indigo-700 text-sm font-black whitespace-nowrap flex items-center gap-2 disabled:opacity-60 outline-none focus-visible:ring-4 focus-visible:ring-amber-300">
-              <i class="ph-bold ph-download-simple text-lg" aria-hidden="true"></i>{{ isCapturing ? '만드는 중' : '이미지로 저장' }}
+            <button v-if="card.key === 'summary'" type="button" :disabled="isSaving" @click="save" class="h-11 px-5 rounded-full bg-white text-indigo-700 text-sm font-black whitespace-nowrap flex items-center gap-2 disabled:opacity-60 outline-none focus-visible:ring-4 focus-visible:ring-amber-300">
+              <i class="ph-bold ph-download-simple text-lg" aria-hidden="true"></i>{{ isSaving ? '만드는 중' : '이미지로 저장' }}
             </button>
             <span v-else class="text-xs font-black">{{ index + 1 }} / {{ cards.length }}</span>
             <button type="button" aria-label="다음 카드" :aria-disabled="isLast" @click="go(1)" :class="[ROUND_BUTTON, { 'opacity-30': isLast }]"><i class="ph-bold ph-caret-right text-xl" aria-hidden="true"></i></button>
@@ -202,12 +200,12 @@ import { useStore } from '../composables/useStore';
 import { buildReport, reportYears } from '../composables/report';
 import { WHO_WEEKLY_MINUTES, buildRecap, findPrizes, findWins } from '../composables/recap';
 import { createFireworks } from '../composables/fireworks';
-import { useScreenshot } from '../composables/useScreenshot';
+import { saveImage, showToast } from '../composables/useScreenshot';
+import { drawRecapSummary } from '../composables/recapImage';
 import { useScrollLock } from '../composables/useScrollLock';
 
 const props = defineProps({ year: { type: Number, required: true } });
 const { weeks, workoutRecords, workoutLogs, sortedMembers, rewards, me } = useStore();
-const { captureElement, isCapturing } = useScreenshot();
 
 const LEAD = 'text-base font-black';
 const SUB = 'text-sm font-bold leading-relaxed';
@@ -292,6 +290,7 @@ const winText = computed(() => {
   return length > 1 ? `월간 1등만 ${length}번이에요. 멋져요!` : '그달의 주인공이었어요';
 });
 
+const PARTIAL_NOTE = '시간과 종류는 상세 기록이 있는 것만 셌어요.';
 const summaryPartial = computed(() => (byKey.value.count ? !!(byKey.value.time ?? byKey.value.favorite)?.missing : byKey.value.club.partial && !!byKey.value.club.topType));
 const summaryRows = computed(() => {
   const { count, time, favorite, month, quarterWins, monthWins, prizes, rank, growth, club } = byKey.value;
@@ -368,7 +367,28 @@ const onKeydown = (e) => {
   else if (e.key === 'ArrowLeft') go(-1);
 };
 
-const save = () => captureElement([{ id: 'recap-share', bg: '#312e81' }], `jsog_recap_${props.year}.png`, { download: true });
+const isSaving = ref(false);
+const save = async () => {
+  isSaving.value = true;
+  try {
+    const el = dialog.value.querySelector('.recap-icon');
+    const glyph = getComputedStyle(el, '::before').content.replace(/["']/g, '');
+    const blob = await drawRecapSummary({
+      period: period.value,
+      title: `${owner.value} ${props.year}년`,
+      count: byKey.value.count?.count ?? byKey.value.club.total,
+      rows: summaryRows.value,
+      note: summaryPartial.value ? PARTIAL_NOTE : '',
+      icon: glyph.length <= 2 ? { char: glyph, font: `280px ${getComputedStyle(el).fontFamily}` } : null,
+    });
+    await saveImage(blob, `jsog_recap_${props.year}.png`);
+  } catch (err) {
+    console.error('Recap image failed:', err);
+    showToast('이미지를 만들지 못했어요');
+  } finally {
+    isSaving.value = false;
+  }
+};
 
 // 뒤 화면은 inert 로 막아 초점이 창 밖으로 나가지 않게 한다(창은 #app 밖에 있다)
 const app = document.getElementById('app');
@@ -422,13 +442,9 @@ onBeforeUnmount(() => { if (isOpen.value) release(); });
   .recap-frame { width: 420px; height: min(740px, 100vh - 48px); border-radius: 32px; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5); }
 }
 .recap-icon { rotate: -12deg; }
-/* 낮은 휴대폰에서도 요약이 한눈에 들어오게 줄인다. 저장용 복사본은 .recap-overlay 밖이라 원래 크기다 */
+/* 낮은 휴대폰에서도 요약이 한눈에 들어오게 줄인다. */
 @media (max-height: 700px) { .recap-overlay .recap-fit { zoom: 0.92; } }
 @media (max-height: 600px) { .recap-overlay .recap-fit { zoom: 0.78; } }
-/* 저장할 때만(useScreenshot 이 .capturing 을 붙인다) 카드 둘레에 배경을 두른다 */
-.recap-share-icon { display: none; }
-.recap-share.capturing { position: relative; overflow: hidden; margin: 0 -28px; padding: 56px 28px; background: linear-gradient(#312e81, #1e1b4b); }
-.recap-share.capturing .recap-share-icon { display: block; position: absolute; right: -48px; bottom: -40px; font-size: 280px; line-height: 1; color: #fff; opacity: 0.08; rotate: -12deg; }
 /* 나가는 카드에서 시작한 밀기는 그 카드가 사라지면 끊긴다 */
 .recap-next-leave-active, .recap-prev-leave-active { pointer-events: none; }
 /* 기기의 동작 줄이기 설정과 상관없이 늘 움직인다(운영자 결정) */

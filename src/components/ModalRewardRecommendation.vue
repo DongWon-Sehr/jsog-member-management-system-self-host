@@ -1,99 +1,41 @@
 <template>
-  <Teleport to="body">
-    <transition name="modal-fade">
-      <div v-if="isOpen" class="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm transition-all duration-300">
-        <div class="absolute inset-0 bg-gray-900/60"></div>
+  <AppModal :open="isOpen" title="리워드 지급 대상 추천" size="max-w-xl" @close="close">
+    <span class="field-label">추천 기준 분기</span>
+    <div class="flex items-center gap-2">
+      <AppSelect v-model="selectedQuarter" :options="availableQuarters" aria-label="추천 기준 분기" class="field flex-1" />
+      <button type="button" @click="calculateRecommendations" class="btn btn-primary">분석하기</button>
+    </div>
 
-        <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden transform transition-all duration-300">
-          <!-- Header -->
-          <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-indigo-50/30 shrink-0">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl">
-                <i class="ph-bold ph-magic-wand text-xl"></i>
-              </div>
-              <h3 class="text-xl font-bold text-gray-900">리워드 지급 대상 추천</h3>
-            </div>
-          </div>
-
-          <!-- Body -->
-          <div class="flex-1 overflow-y-auto p-6 space-y-6">
-            <!-- Period Selector -->
-            <div class="bg-gray-50 p-4 rounded-2xl border border-gray-100 flex flex-col sm:flex-row gap-4 items-end">
-              <div class="flex-1 space-y-1.5 w-full">
-                <label class="text-xs font-black text-gray-400 uppercase tracking-widest ml-1">추천 기준 분기</label>
-                <select v-model="selectedQuarter" class="w-full px-4 py-2.5 bg-white border-2 border-transparent focus:border-indigo-500 rounded-xl outline-none font-bold text-gray-900 shadow-sm transition-all">
-                  <option v-for="q in availableQuarters" :key="q.value" :value="q.value">{{ q.label }}</option>
-                </select>
-              </div>
-              <button @click="calculateRecommendations" class="w-full sm:w-auto px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-md active:scale-95">
-                분석하기
-              </button>
-            </div>
-
-            <!-- Results -->
-            <div v-if="recommendations.length > 0" class="space-y-4">
-              <div class="flex items-center justify-between px-1">
-                <h4 class="text-sm font-bold text-gray-700 uppercase tracking-wider">추천 대상 (상위 5명)</h4>
-                <p class="text-[10px] font-medium text-gray-400">누적 운동 횟수 기준</p>
-              </div>
-
-              <div class="space-y-3">
-                <div v-for="(rec, index) in recommendations" :key="rec.memberId" class="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm flex items-center justify-between group hover:border-indigo-200 transition-all">
-                  <div class="flex items-center gap-4">
-                    <div class="w-8 h-8 flex items-center justify-center rounded-full font-black text-sm" :class="getRankClass(index)">
-                      {{ index + 1 }}
-                    </div>
-                    <div class="flex flex-col">
-                      <span class="font-bold text-gray-900">{{ rec.name }}</span>
-                      <span class="text-[10px] font-bold text-indigo-500 uppercase">성공률 {{ rec.successRate }}%</span>
-                    </div>
-                  </div>
-                  
-                  <div class="flex items-center gap-4">
-                    <div class="text-right">
-                      <p class="text-lg font-black text-gray-900">{{ rec.totalCount }}회</p>
-                      <p class="text-[10px] font-bold text-gray-400 uppercase">인증 완료</p>
-                    </div>
-                    <button @click="selectMember(rec)" class="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl hover:bg-indigo-600 hover:text-white transition-all shadow-sm">
-                      <i class="ph-bold ph-plus"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div v-else-if="hasCalculated" class="py-20 text-center">
-              <div class="inline-flex p-4 rounded-full bg-gray-50 mb-4">
-                <i class="ph-bold ph-magnifying-glass text-gray-300 text-4xl"></i>
-              </div>
-              <p class="text-gray-400 font-bold">해당 기간의 기록이 없습니다.</p>
-            </div>
-          </div>
-
-          <!-- Footer -->
-          <div class="px-6 py-4 bg-gray-50 border-t border-gray-100 flex justify-end">
-            <button @click="close" class="px-8 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl font-bold shadow-sm hover:bg-gray-50 transition-all text-sm">
-              닫기
-            </button>
-          </div>
+    <div v-if="recommendations.length > 0" class="pt-6">
+      <div class="flex items-baseline justify-between px-1 pb-2">
+        <h4 class="box-title">추천 대상 (상위 5명)</h4>
+        <p class="note">누적 운동 횟수 기준</p>
+      </div>
+      <div class="group-box list">
+        <div v-for="(rec, index) in recommendations" :key="rec.memberId" class="row flex items-center gap-3">
+          <span class="w-7 h-7 shrink-0 flex items-center justify-center rounded-full font-bold text-[13px]" :class="getRankClass(index)">{{ index + 1 }}</span>
+          <div class="flex-1 min-w-0"><p class="font-bold">{{ rec.name }}</p><p class="note">성공률 {{ rec.successRate }}%</p></div>
+          <div class="text-right"><p class="font-bold">{{ rec.totalCount }}회</p><p class="note">인증 완료</p></div>
+          <button type="button" @click="selectMember(rec)" class="btn btn-tint !px-3" title="이 회원에게 지급" :aria-label="`${rec.name} 회원에게 지급`"><i class="ph-bold ph-plus" aria-hidden="true"></i></button>
         </div>
       </div>
-    </transition>
-  </Teleport>
+    </div>
+    <div v-else-if="hasCalculated" class="empty"><i class="ph ph-magnifying-glass" aria-hidden="true"></i>해당 기간의 기록이 없습니다.</div>
+
+    <template #footer><button type="button" @click="close" class="btn btn-gray grow">닫기</button></template>
+  </AppModal>
 </template>
 
 <script setup>
-import { toRef } from 'vue';
-import { useScrollLock } from '../composables/useScrollLock';
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import AppModal from './ui/AppModal.vue';
+import AppSelect from './ui/AppSelect.vue';
 import { useStore } from '../composables/useStore';
 import { isRestWeek, hasWeekStarted } from '../composables/weekUtils';
 
 const props = defineProps({
   isOpen: Boolean
 });
-
-useScrollLock(toRef(props, 'isOpen'));
 
 const emit = defineEmits(['close', 'select']);
 const { members, weeks, workoutRecords } = useStore();
@@ -169,36 +111,19 @@ const selectMember = (rec) => {
 };
 
 const getRankClass = (index) => {
-  if (index === 0) return 'bg-amber-100 text-amber-600 border border-amber-200';
-  if (index === 1) return 'bg-slate-100 text-slate-500 border border-slate-200';
-  if (index === 2) return 'bg-orange-50 text-orange-600 border border-orange-100';
-  return 'bg-gray-100 text-gray-500 border border-gray-200';
-};
-
-const handleEsc = (e) => {
-  if (e.key === 'Escape' && props.isOpen) close();
+  if (index === 0) return 'bg-amber-100 text-amber-700';
+  if (index === 1) return 'bg-gray-100 text-gray-600';
+  if (index === 2) return 'bg-orange-100 text-orange-700';
+  return 'bg-gray-50 text-gray-500';
 };
 
 onMounted(() => {
-  window.addEventListener('keydown', handleEsc);
   const month = new Date().getMonth() + 1;
   const currentQ = Math.ceil(month / 3);
   selectedQuarter.value = `${new Date().getFullYear()}-Q${currentQ}`;
 });
 
-onUnmounted(() => window.removeEventListener('keydown', handleEsc));
-
 const close = () => {
   emit('close');
 };
 </script>
-
-<style scoped>
-.modal-fade-enter-active, .modal-fade-leave-active {
-  transition: all 0.3s ease;
-}
-.modal-fade-enter-from, .modal-leave-to {
-  opacity: 0;
-  transform: scale(0.95);
-}
-</style>

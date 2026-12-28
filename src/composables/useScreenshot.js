@@ -14,13 +14,13 @@ const loadSnapdom = () => {
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 const loadImage = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 
-const showToast = (text) => {
+export const showToast = (text) => {
   const el = document.createElement('div');
   el.textContent = text;
-  el.style.cssText = 'position:fixed;left:50%;bottom:32px;transform:translateX(-50%);z-index:9999;background:#111827;color:#fff;padding:10px 18px;border-radius:9999px;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;transition:opacity .2s';
+  el.className = 'toast';
+  el.setAttribute('role', 'status');
   document.body.appendChild(el);
-  requestAnimationFrame(() => (el.style.opacity = '1'));
-  setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 1800);
+  setTimeout(() => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 200); }, 2200);
 };
 
 const saveFile = (blob, filename) => {
@@ -31,6 +31,25 @@ const saveFile = (blob, filename) => {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000); // iOS Safari still reads the URL after the click
 };
 
+// iPadOS says it is a Mac
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Saves a PNG. iOS puts downloads in the Files app, so there it opens the share sheet, whose 이미지 저장 goes to Photos. */
+export async function saveImage(blob, filename) {
+  const files = [new File([blob], filename, { type: 'image/png' })];
+  if (isIos() && navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files });
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return; // closed the sheet
+      console.error('Share failed, downloading instead:', err);
+    }
+  }
+  saveFile(blob, filename);
+  showToast('이미지를 저장했어요');
+}
+
 /**
  * Captures DOM elements as a PNG and copies it to the clipboard (or downloads it).
  */
@@ -38,13 +57,15 @@ export function useScreenshot() {
   const isCapturing = ref(false);
 
   const SCALE = 2;
-  const PAGE_BG = '#f9fafb';
+  const PAGE_BG = '#f2f2f7'; // style.css --canvas
   const SEGMENT_GAP = 24;
   const CAPTURE_WIDTH = 1280; // xl breakpoint = max-w-7xl: from here on the PC layout no longer changes with width
+  // display:none 이어도 아이콘 글꼴은 그려진다. 이미지에서 뺄 것은 snapdom 에도 알린다
+  const SHOT = { scale: SCALE, embedFonts: true, iconFonts: [/phosphor/i], exclude: ['.no-capture', '.stepper .picker > i'], excludeMode: 'remove' };
   // At fractional browser zoom the SVG clone rasterizes text wider and re-wraps lines
   const NO_WRAP_CSS = '.capturing, .capturing * { flex-wrap: nowrap !important; white-space: nowrap !important; }';
 
-  // Stitch the per-segment canvases vertically onto one centered canvas, as a PNG blob.
+  // Stitch the per-segment canvases vertically onto one canvas, as a PNG blob.
   const composite = (canvases) => {
     const gap = SEGMENT_GAP * SCALE;
     const width = Math.max(...canvases.map(c => c.width));
@@ -57,7 +78,7 @@ export function useScreenshot() {
     ctx.fillRect(0, 0, width, height);
     let y = 0;
     for (const c of canvases) {
-      ctx.drawImage(c, Math.round((width - c.width) / 2), y);
+      ctx.drawImage(c, 0, y);
       y += c.height + gap;
     }
     return new Promise(resolve => out.toBlob(resolve, 'image/png'));
@@ -72,7 +93,7 @@ export function useScreenshot() {
     try {
       const canvases = [];
       for (const t of targets) {
-        const result = await snapdom(t.element, { backgroundColor: t.bg || PAGE_BG, scale: SCALE, embedFonts: true, iconFonts: [/phosphor/i] });
+        const result = await snapdom(t.element, { backgroundColor: t.bg || PAGE_BG, ...SHOT });
         canvases.push(await result.toCanvas());
       }
       return composite(canvases);
@@ -90,7 +111,7 @@ export function useScreenshot() {
       try {
         const urls = [];
         for (const el of document.querySelectorAll('.capturing')) {
-          const r = await snapdom(el, { backgroundColor: el.dataset.bg || '${PAGE_BG}', scale: ${SCALE}, embedFonts: true, iconFonts: [/phosphor/i] });
+          const r = await snapdom(el, { backgroundColor: el.dataset.bg || '${PAGE_BG}', scale: ${SCALE}, embedFonts: true, iconFonts: [/phosphor/i], exclude: ${JSON.stringify(SHOT.exclude)}, excludeMode: 'remove' });
           urls.push((await r.toCanvas()).toDataURL('image/png'));
         }
         window.__resolveCaps(urls);
@@ -147,7 +168,7 @@ export function useScreenshot() {
 
       const charts = [];
       targets.forEach(t => {
-        // importNode, not cloneNode: nodes must belong to the iframe or snapdom's instanceof checks miss selects and inputs
+        // importNode, not cloneNode: nodes must belong to the iframe or snapdom's instanceof checks miss inputs
         const clone = idoc.importNode(t.element, true);
         const origCanvases = t.element.querySelectorAll('canvas');
         clone.querySelectorAll('canvas').forEach((cc, i) => {
@@ -156,9 +177,6 @@ export function useScreenshot() {
           cc.replaceWith(img);
           if (origCanvases[i].width) charts.push({ canvas: origCanvases[i], img });
         });
-        // Copying drops the live selection (e.g. the chosen week)
-        const origSelects = t.element.querySelectorAll('select');
-        clone.querySelectorAll('select').forEach((s, i) => { s.selectedIndex = origSelects[i].selectedIndex; });
         clone.removeAttribute('id');
         clone.classList.add('capturing');
         if (t.bg) clone.dataset.bg = t.bg;
@@ -168,6 +186,8 @@ export function useScreenshot() {
         idoc.body.appendChild(parent);
       });
 
+      // 모양이 모두 style.css 에 있다: 새 iframe 이 스타일 파일을 다 읽기 전에 찍으면 깨진다
+      await Promise.all([...idoc.querySelectorAll('link')].map((l) => l.sheet || new Promise((r) => { l.onload = l.onerror = r; })));
       await nextFrame();
       if (idoc.fonts && idoc.fonts.ready) await idoc.fonts.ready.catch(() => {});
       for (const { canvas, img } of charts) {
@@ -212,9 +232,8 @@ export function useScreenshot() {
    * Falls back to a file download when clipboard image writes are blocked.
    * @param {Array<{id: string, bg?: string}>} segments - elements top to bottom
    * @param {string} filename - download filename (.png)
-   * @param {{download?: boolean}} [options] - download: skip the clipboard and save a file
    */
-  const captureElement = async (segments, filename, { download = false } = {}) => {
+  const captureElement = async (segments, filename) => {
     const targets = segments
       .map(s => ({ ...s, element: document.getElementById(s.id) }))
       .filter(s => s.element);
@@ -233,11 +252,6 @@ export function useScreenshot() {
       if (!blob) blob = await captureInPlace(targets, snapdom);
       if (!blob) throw new Error('Failed to render capture image.');
 
-      if (download) {
-        saveFile(blob, filename);
-        showToast('이미지를 저장했어요');
-        return;
-      }
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         showToast('이미지를 클립보드에 복사했어요');

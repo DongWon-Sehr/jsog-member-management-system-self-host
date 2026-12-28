@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildRecap, findPrizes, findWins, median, recapSeasonYear } from '../src/composables/recap.js';
+import { wrapText } from '../src/composables/recapImage.js';
 import { buildReport } from '../src/composables/report.js';
 
 const week = (year, month, start_date, end_date) => ({ year, month, week_number: 1, start_date, end_date, is_rest_week: false });
@@ -168,4 +169,11 @@ test('최애 운동 아래에는 다른 운동을 많이 한 순으로 4개까�
   }, 2026, '2027-06-01');
   const { type, others } = buildRecap(report, report.people[0], { wins: NONE, prizes: [] }).find((c) => c.key === 'favorite');
   assert.deepEqual([type, others.map((t) => `${t.type}${t.count}`)], ['헬스', ['요가3', '수영2', '러닝1', '댄스1']]);
+});
+
+test('요약 이미지 줄바꿈: 띄어쓰기에서 끊고, 한 줄보다 긴 낱말만 글자에서 자른다', () => {
+  const wrap = (text) => wrapText(text, 5, (t) => t.length);
+  assert.deepEqual(wrap('러닝화 양말'), ['러닝화', '양말']);
+  assert.deepEqual(wrap('가 나 다라'), ['가 나', '다라']);
+  assert.deepEqual(wrap('아주긴이름의신발 끈'), ['아주긴이름', '의신발 끈']);
 });
