@@ -1,7 +1,7 @@
 <template>
   <div class="min-h-screen flex flex-col w-full transition-all duration-700">
     <!-- Common Header (Responsive) -->
-    <LayoutHeader :currentView="currentView" @navigate="currentView = $event" />
+    <LayoutHeader :currentView="currentView" @navigate="currentView = $event" @view-as="isViewAsOpen = true" />
 
     <!-- Main Content Area (Responsive margins) -->
     <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 w-full transition-all duration-300">
@@ -34,19 +34,17 @@
     <!-- 테스트 모드 띠: sticky 라 늘 화면 아래에 보이고, 위쪽 고정 헤더들의 위치를 건드리지 않는다 -->
     <div v-if="me?.testMode" role="status" class="sticky bottom-0 z-40 border-t border-sky-200 bg-sky-50">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs font-bold text-sky-900 break-keep">
-        <label class="min-w-0 flex items-center gap-2">
-          <span class="shrink-0"><i class="ph-bold ph-flask"></i> 뷰어로 보는 중</span>
-          <select :value="me.memberId ?? 'none'" @change="setTestMode($event.target.value)" aria-label="누구로 볼지 고르기" class="min-w-0 bg-white border border-sky-200 rounded-lg px-2 py-1.5 text-sky-900 font-black outline-none cursor-pointer focus:border-indigo-500">
-            <option value="none">연결 안 된 뷰어</option>
-            <option v-for="m in sortedMembers" :key="m.id" :value="m.id">{{ m.name }}{{ m.enabled ? '' : ' (비활성)' }}</option>
-          </select>
-        </label>
-        <button type="button" @click="setTestMode(null)" class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-black hover:bg-indigo-700">해제</button>
+        <span class="min-w-0 truncate"><i class="ph-bold ph-flask"></i> {{ viewingAs }} 보는 중</span>
+        <span class="shrink-0 flex gap-2">
+          <button type="button" @click="isViewAsOpen = true" aria-haspopup="dialog" class="px-3 py-1.5 rounded-lg border border-sky-300 bg-white font-black hover:bg-sky-100">회원 바꾸기</button>
+          <button type="button" @click="setTestMode(null)" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-black hover:bg-indigo-700">해제</button>
+        </span>
       </div>
     </div>
 
     <!-- Global Dialog -->
     <GlobalDialog />
+    <ModalViewAs :isOpen="isViewAsOpen" @close="isViewAsOpen = false" />
   </div>
 </template>
 
@@ -55,6 +53,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { VIEW_PATHS, DEFAULT_VIEW, SUPER_ADMIN_VIEWS, viewOfPath } from './viewPaths.js';
 import LayoutHeader from './components/LayoutHeader.vue';
 import GlobalDialog from './components/GlobalDialog.vue';
+import ModalViewAs from './components/ModalViewAs.vue';
 import { useStore } from './composables/useStore';
 import { useGas } from './composables/useGas';
 import { setTestMode } from './composables/testMode';
@@ -70,6 +69,13 @@ import Phrases from './views/PhraseView.vue';
 
 const { members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, systemLogs, dashboardSummary, isLoading, loadingText, LOADING_PHRASES, currentView, me, isSuperAdmin, sortedMembers } = useStore();
 const { call } = useGas();
+
+// 뷰어로 보기(테스트 모드): 누구로 볼지 고르는 창
+const isViewAsOpen = ref(false);
+const viewingAs = computed(() => {
+  const member = sortedMembers.value.find((m) => m.id === me.value?.memberId);
+  return member ? `${member.name}님으로` : '연결 안 된 뷰어로';
+});
 
 const phraseInterval = ref(null);
 const LOADING_EMOJIS = ['🏃', '🏋️', '🧘', '🚴', '🏊', '🤸', '🎾', '⚽'];
