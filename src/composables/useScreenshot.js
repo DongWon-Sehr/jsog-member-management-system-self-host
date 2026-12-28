@@ -23,8 +23,16 @@ const showToast = (text) => {
   setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 250); }, 1800);
 };
 
+const saveFile = (blob, filename) => {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000); // iOS Safari still reads the URL after the click
+};
+
 /**
- * Captures DOM elements as a PNG and copies it to the clipboard.
+ * Captures DOM elements as a PNG and copies it to the clipboard (or downloads it).
  */
 export function useScreenshot() {
   const isCapturing = ref(false);
@@ -203,9 +211,10 @@ export function useScreenshot() {
    * Captures the segments into one PNG and copies it to the clipboard.
    * Falls back to a file download when clipboard image writes are blocked.
    * @param {Array<{id: string, bg?: string}>} segments - elements top to bottom
-   * @param {string} filename - download filename for the fallback (.png)
+   * @param {string} filename - download filename (.png)
+   * @param {{download?: boolean}} [options] - download: skip the clipboard and save a file
    */
-  const captureElement = async (segments, filename) => {
+  const captureElement = async (segments, filename, { download = false } = {}) => {
     const targets = segments
       .map(s => ({ ...s, element: document.getElementById(s.id) }))
       .filter(s => s.element);
@@ -224,16 +233,17 @@ export function useScreenshot() {
       if (!blob) blob = await captureInPlace(targets, snapdom);
       if (!blob) throw new Error('Failed to render capture image.');
 
+      if (download) {
+        saveFile(blob, filename);
+        showToast('이미지를 저장했어요');
+        return;
+      }
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         showToast('이미지를 클립보드에 복사했어요');
       } catch (clipboardErr) {
         // Clipboard image writes are blocked in some browsers (notably iOS Safari); download instead
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(blob);
-        link.download = filename;
-        link.click();
-        URL.revokeObjectURL(link.href);
+        saveFile(blob, filename);
         showToast('클립보드 복사가 막혀 이미지로 저장했어요');
       }
     } catch (err) {
