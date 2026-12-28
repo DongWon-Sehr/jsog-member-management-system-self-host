@@ -146,17 +146,24 @@
                     </template>
 
                     <!-- 저장되는 이미지라 움직이는 효과를 넣지 않는다. 캡처가 모든 글을 한 줄로 묶어서(useScreenshot NO_WRAP_CSS) 길 수 있는 글은 인라인 !important 로 되돌린다. 글자색 등 바깥에서 물려받는 값도 캡처에는 없으니 여기 직접 쓴다 -->
-                    <div v-else-if="card.key === 'summary'" id="recap-summary" class="w-full rounded-3xl p-5 text-white break-keep [overflow-wrap:anywhere] bg-gradient-to-br from-indigo-600 to-indigo-800">
-                      <p class="text-xs font-black text-indigo-100">주삼오공 · {{ period }}</p>
-                      <p style="white-space: normal !important" class="mt-1 text-2xl font-black leading-tight">{{ owner }} {{ year }}년</p>
-                      <p class="mt-3 font-black tracking-tighter leading-none text-amber-300"><span class="text-6xl">{{ (byKey.count?.count ?? byKey.club.total).toLocaleString() }}</span><span class="text-2xl ml-1">회 인증</span></p>
-                      <dl class="mt-4 border-t border-white/20">
-                        <div v-for="[label, value] in summaryRows" :key="label" class="flex items-baseline justify-between gap-4 py-2 border-b border-white/20 last:border-0">
-                          <dt class="shrink-0 text-sm font-bold text-indigo-100">{{ label }}</dt>
-                          <dd style="white-space: normal !important" class="min-w-0 text-right text-base font-black">{{ value }}</dd>
+                    <div v-else-if="card.key === 'summary'" class="recap-fit w-full max-w-sm">
+                      <div id="recap-share" class="recap-share">
+                        <i class="recap-share-icon ph-fill" :class="look.icon" aria-hidden="true"></i>
+                        <div id="recap-summary" class="relative w-full rounded-3xl p-5 text-white break-keep [overflow-wrap:anywhere] bg-gradient-to-br from-indigo-600 to-indigo-800">
+                          <p class="text-xs font-black text-indigo-100">주삼오공 · {{ period }}</p>
+                          <p style="white-space: normal !important" class="mt-1 text-2xl font-black leading-tight">{{ owner }} {{ year }}년</p>
+                          <p class="mt-3 font-black tracking-tighter leading-none text-amber-300"><span class="text-6xl">{{ (byKey.count?.count ?? byKey.club.total).toLocaleString() }}</span><span class="text-2xl ml-1">회 인증</span></p>
+                          <dl class="mt-4 border-t border-white/20">
+                            <div v-for="[label, value, detail] in summaryRows" :key="label" class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 py-2 border-b border-white/20 last:border-0">
+                              <dt class="shrink-0 text-sm font-bold text-indigo-100">{{ label }}</dt>
+                              <dd style="white-space: normal !important" class="text-right text-base font-black">{{ value }}</dd>
+                              <!-- 길 수 있는 글은 아래 줄에 왼쪽부터 카드 폭 전체로 -->
+                              <dd v-if="detail" style="white-space: normal !important" class="col-span-2 mt-0.5 text-sm font-bold leading-snug">{{ detail }}</dd>
+                            </div>
+                          </dl>
+                          <p v-if="summaryPartial" style="white-space: normal !important" class="mt-3 text-xs font-bold text-indigo-100">시간과 종류는 상세 기록이 있는 것만 셌어요.</p>
                         </div>
-                      </dl>
-                      <p v-if="summaryPartial" style="white-space: normal !important" class="mt-3 text-xs font-bold text-indigo-100">시간과 종류는 상세 기록이 있는 것만 셌어요.</p>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -289,7 +296,7 @@ const summaryPartial = computed(() => (byKey.value.count ? !!(byKey.value.time ?
 const summaryRows = computed(() => {
   const { count, time, favorite, month, quarterWins, monthWins, prizes, rank, growth, club } = byKey.value;
   const wins = [monthWins && `월간 ${monthWins.periods.length}번`, quarterWins && `분기 ${quarterWins.periods.length}번`].filter(Boolean).join(' · ');
-  const products = prizes?.prizes.map((p) => p.product ?? (p.choosing && '고르는 중')).filter(Boolean).join(', ');
+  const products = prizes?.prizes.map((p) => p.product ?? (p.choosing && '상품은 아직 고르는 중이에요')).filter(Boolean).join(', ');
   const prizeAmount = prizes?.prizes.reduce((sum, p) => sum + (p.amount ?? 0), 0);
   const rows = count ? [
     ['주 평균', `${count.weeklyAverage.toFixed(1)}회`],
@@ -297,8 +304,7 @@ const summaryRows = computed(() => {
     favorite && ['최애 운동', `${favorite.type} ${favorite.count}회`],
     ['최고의 달', `${monthsOf(month)} ${month.count}회`],
     wins && ['1등', wins],
-    products && ['받은 상품', products],
-    prizeAmount > 0 && ['상품 금액', `${prizeAmount.toLocaleString()}원`],
+    (products || prizeAmount > 0) && ['받은 상품', prizeAmount > 0 ? `${prizeAmount.toLocaleString()}원` : '', products],
     rank && ['순위', `${rank.of}명 중 ${rank.rank}위 · 상위 ${rank.percent}%`],
     growth && [`${prevPeriod.value}보다`, `+${growth.gain}회`],
   ] : [
@@ -362,7 +368,7 @@ const onKeydown = (e) => {
   else if (e.key === 'ArrowLeft') go(-1);
 };
 
-const save = () => captureElement([{ id: 'recap-summary', bg: '#312e81' }], `jsog_recap_${props.year}.png`, { download: true });
+const save = () => captureElement([{ id: 'recap-share', bg: '#312e81' }], `jsog_recap_${props.year}.png`, { download: true });
 
 // 뒤 화면은 inert 로 막아 초점이 창 밖으로 나가지 않게 한다(창은 #app 밖에 있다)
 const app = document.getElementById('app');
@@ -416,6 +422,13 @@ onBeforeUnmount(() => { if (isOpen.value) release(); });
   .recap-frame { width: 420px; height: min(740px, 100vh - 48px); border-radius: 32px; box-shadow: 0 25px 60px rgba(0, 0, 0, 0.5); }
 }
 .recap-icon { rotate: -12deg; }
+/* 낮은 휴대폰에서도 요약이 한눈에 들어오게 줄인다. 저장용 복사본은 .recap-overlay 밖이라 원래 크기다 */
+@media (max-height: 700px) { .recap-overlay .recap-fit { zoom: 0.92; } }
+@media (max-height: 600px) { .recap-overlay .recap-fit { zoom: 0.78; } }
+/* 저장할 때만(useScreenshot 이 .capturing 을 붙인다) 카드 둘레에 배경을 두른다 */
+.recap-share-icon { display: none; }
+.recap-share.capturing { position: relative; overflow: hidden; margin: 0 -28px; padding: 56px 28px; background: linear-gradient(#312e81, #1e1b4b); }
+.recap-share.capturing .recap-share-icon { display: block; position: absolute; right: -48px; bottom: -40px; font-size: 280px; line-height: 1; color: #fff; opacity: 0.08; rotate: -12deg; }
 /* 나가는 카드에서 시작한 밀기는 그 카드가 사라지면 끊긴다 */
 .recap-next-leave-active, .recap-prev-leave-active { pointer-events: none; }
 /* 기기의 동작 줄이기 설정과 상관없이 늘 움직인다(운영자 결정) */

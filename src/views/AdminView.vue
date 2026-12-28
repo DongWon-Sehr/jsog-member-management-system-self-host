@@ -23,28 +23,31 @@
         <h3 class="text-[11px] font-black text-gray-400 uppercase tracking-widest mb-3">{{ group.title }} {{ group.items.length }}</h3>
         <div v-if="group.items.length === 0" class="text-sm font-bold text-gray-300 py-4">없음</div>
         <div class="space-y-3">
-          <div v-for="a in group.items" :key="a.kakao_id" class="bg-white px-5 py-4 rounded-2xl border border-gray-100 shadow-sm flex flex-wrap items-center gap-x-4 gap-y-3">
+          <!-- 넓은 화면은 모든 행의 칸이 세로로도 맞게 폭을 고정한다. 좁으면 회원 연결이, 휴대폰에서는 버튼까지 아랫줄로 간다 -->
+          <div v-for="a in group.items" :key="a.kakao_id" class="bg-white px-5 py-4 rounded-2xl border border-gray-100 shadow-sm flex flex-wrap lg:flex-nowrap items-center gap-x-4 gap-y-3">
             <img v-if="a.profile_image" :src="a.profile_image" alt="" referrerpolicy="no-referrer" class="h-10 w-10 rounded-full object-cover bg-gray-100 shrink-0" />
             <div v-else class="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0"><i class="ph-bold ph-user text-gray-400"></i></div>
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-x-2">
+              <div class="flex items-center gap-x-2">
                 <span class="font-black text-gray-900 truncate">{{ a.nickname || '이름 없음' }}</span>
                 <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-black" :class="a.role === 'SUPER_ADMIN' ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-100 text-gray-500'">{{ a.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span>
-                <span v-if="a.me" class="text-[10px] font-black text-gray-400">(나)</span>
+                <span v-if="a.me" class="shrink-0 text-[10px] font-black text-gray-400">나</span>
               </div>
-              <p class="text-xs font-bold text-gray-400 font-mono mt-0.5">최근 로그인 {{ a.last_login_at }}</p>
+              <p class="text-xs font-bold text-gray-400 mt-0.5">최근 로그인 {{ a.last_login_at }}</p>
             </div>
-            <label class="order-last w-full sm:order-none sm:w-56">
-              <span class="flex justify-between text-[11px] font-black text-gray-400 mb-1">연결된 회원 <span role="status" class="text-emerald-600">{{ savedId === a.kakao_id ? '저장됨' : '' }}</span></span>
-              <select v-model="a.member_id" @change="saveMember(a)" :disabled="isSaving" :aria-label="`${a.nickname || '이름 없음'} 계정에 연결된 회원`" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 font-bold outline-none cursor-pointer focus:border-indigo-500 disabled:opacity-50">
+            <label class="order-last w-full lg:order-none lg:w-72 lg:shrink-0 flex items-center gap-3">
+              <span role="status" class="shrink-0 w-16 text-xs font-black" :class="savedId === a.kakao_id ? 'text-emerald-600' : 'text-gray-400'">{{ savedId === a.kakao_id ? '저장됨' : '연결된 회원' }}</span>
+              <select v-model="a.member_id" @change="saveMember(a)" :disabled="isSaving" :aria-label="`${a.nickname || '이름 없음'} 계정에 연결된 회원`" class="min-w-0 flex-1 h-10 bg-white border border-gray-200 rounded-xl px-3 text-sm text-gray-700 font-bold outline-none cursor-pointer focus:border-indigo-500 disabled:opacity-50">
                 <option :value="null">연결 안 함</option>
                 <option v-for="m in sortedMembers" :key="m.id" :value="m.id" :disabled="isTaken(m.id, a)">{{ m.name }}{{ m.enabled ? '' : ' (비활성)' }}{{ isTaken(m.id, a) ? ' (다른 계정)' : '' }}</option>
               </select>
             </label>
-            <div v-if="!a.me" class="flex gap-2 shrink-0">
-              <button v-if="a.status !== 'APPROVED'" @click="setStatus(a, 'APPROVED')" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 active:scale-95 transition-all">승인</button>
-              <button v-if="a.status === 'PENDING'" @click="setStatus(a, 'REJECTED')" class="px-3 py-1.5 rounded-xl bg-white border border-gray-200 text-gray-500 text-xs font-black hover:bg-gray-50 active:scale-95 transition-all">거절</button>
-              <button v-if="a.status === 'APPROVED'" @click="setStatus(a, 'REJECTED')" class="px-3 py-1.5 rounded-xl bg-white border border-red-200 text-red-500 text-xs font-black hover:bg-red-50 active:scale-95 transition-all">해제</button>
+            <div class="order-last sm:order-none w-full sm:w-auto lg:w-28 flex justify-end gap-2 shrink-0" :class="{ 'hidden lg:flex': a.me }">
+              <template v-if="!a.me">
+                <button v-if="a.status !== 'APPROVED'" @click="setStatus(a, 'APPROVED')" class="flex-1 sm:flex-none h-10 px-3 rounded-xl bg-indigo-600 text-white text-xs font-black whitespace-nowrap hover:bg-indigo-700 active:scale-95 transition-all">승인</button>
+                <button v-if="a.status === 'PENDING'" @click="setStatus(a, 'REJECTED')" class="flex-1 sm:flex-none h-10 px-3 rounded-xl bg-white border border-gray-200 text-gray-500 text-xs font-black whitespace-nowrap hover:bg-gray-50 active:scale-95 transition-all">거절</button>
+                <button v-if="a.status === 'APPROVED'" @click="setStatus(a, 'REJECTED')" class="flex-1 sm:flex-none h-10 px-3 rounded-xl bg-white border border-red-200 text-red-500 text-xs font-black whitespace-nowrap hover:bg-red-50 active:scale-95 transition-all">비활성화</button>
+              </template>
             </div>
           </div>
         </div>
@@ -68,7 +71,7 @@ const savedId = ref(null);
 const groups = computed(() => [
   { status: 'PENDING', title: '승인 대기' },
   { status: 'APPROVED', title: '승인됨' },
-  { status: 'REJECTED', title: '거절·해제' }
+  { status: 'REJECTED', title: '거절·비활성' }
 ].map(g => ({ ...g, items: admins.value.filter(a => a.status === g.status) })));
 
 const fetchAdmins = () => {
@@ -118,8 +121,8 @@ const setStatus = async (a, status) => {
   const memberId = a.member_id;
   const member = sortedMembers.value.find((m) => m.id === memberId);
   const ok = await confirm({
-    title: revoke ? '권한 해제' : LABELS[status],
-    message: revoke ? `${name}의 접근 권한을 해제할까요? 바로 들어올 수 없게 되고 회원 연결도 지워집니다.`
+    title: revoke ? '계정 비활성화' : LABELS[status],
+    message: revoke ? `${name} 계정을 비활성화할까요? 바로 들어올 수 없게 되고 회원 연결이 지워집니다. 계정은 삭제되지 않으며 나중에 다시 승인할 수 있습니다.`
       : status === 'APPROVED' ? `${name}을(를) ${member ? `회원 ${member.name}에 연결해` : '회원 연결 없이'} 승인할까요?`
       : `${name}을(를) 거절할까요?`,
     isDanger: status === 'REJECTED'

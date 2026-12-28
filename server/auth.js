@@ -1,5 +1,5 @@
 // 카카오 로그인. 누구나 로그인할 수 있지만 admins 에서 승인(APPROVED)된 계정만 들어온다(server/services/admin.js).
-// 세션은 서명한 쿠키 하나("<회원번호>.<만료 epoch초>.<HMAC>"). 요청마다 admins 를 다시 보므로 해제하면 바로 막힌다.
+// 세션은 서명한 쿠키 하나("<회원번호>.<만료 epoch초>.<HMAC>"). 요청마다 admins 를 다시 보므로 비활성화하면 바로 막힌다.
 // shortcut: 로그아웃은 이 브라우저 쿠키만 지운다. 모든 세션을 한 번에 끊어야 하면 APP_SECRET 을 바꾼다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { getApprovedUser, isSuperAdmin, recordLogin } from './services/admin.js';
