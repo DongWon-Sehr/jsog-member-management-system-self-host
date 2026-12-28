@@ -38,7 +38,7 @@
               <span class="flex justify-between text-[11px] font-black text-gray-400 mb-1">연결된 회원 <span role="status" class="text-emerald-600">{{ savedId === a.kakao_id ? '저장됨' : '' }}</span></span>
               <select v-model="a.member_id" @change="saveMember(a)" :disabled="isSaving" :aria-label="`${a.nickname || '이름 없음'} 계정에 연결된 회원`" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 font-bold outline-none cursor-pointer focus:border-indigo-500 disabled:opacity-50">
                 <option :value="null">연결 안 함</option>
-                <option v-for="m in sortedMembers" :key="m.id" :value="m.id">{{ m.name }}{{ m.enabled ? '' : ' (비활성)' }}{{ isLinkedElsewhere(m.id, a) ? ' (다른 계정에도 연결됨)' : '' }}</option>
+                <option v-for="m in sortedMembers" :key="m.id" :value="m.id" :disabled="isTaken(m.id, a)">{{ m.name }}{{ m.enabled ? '' : ' (비활성)' }}{{ isTaken(m.id, a) ? ' (다른 계정)' : '' }}</option>
               </select>
             </label>
             <div v-if="!a.me" class="flex gap-2 shrink-0">
@@ -86,8 +86,8 @@ const fetchAdmins = () => {
     .apiGetAdmins();
 };
 
-// 다른 계정에 연결됐거나, 승인 전 다른 계정에 골라 둔 회원. 알려만 주고 막지 않는다
-const isLinkedElsewhere = (memberId, account) => admins.value.some((a) => a !== account && a.member_id === memberId);
+// 다른 계정에 연결됐거나, 승인 전 다른 계정에 골라 둔 회원
+const isTaken = (memberId, account) => admins.value.some((a) => a !== account && a.member_id === memberId);
 
 /** 승인된 계정은 고르면 바로 저장, 승인 전이면 골라 두었다가 승인할 때 같이 보낸다. */
 const saveMember = (a) => {

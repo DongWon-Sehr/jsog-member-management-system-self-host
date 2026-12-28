@@ -24,10 +24,10 @@
         <div class="flex items-center shrink-0 gap-2 sm:gap-4">
           <span class="text-xs text-gray-400 font-mono hidden sm:inline-block md:hidden xl:inline-block">v{{ appVersion }}</span>
 
-          <button v-if="isSuperAdmin" type="button" @click="setTestMode(true)" title="테스트 모드: 일반 뷰어에게 보이는 화면으로 봅니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-500 text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-gray-50">
+          <button v-if="isSuperAdmin" type="button" @click="setTestMode('1')" title="테스트 모드: 일반 뷰어에게 보이는 화면으로 봅니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-500 text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-gray-50">
             <i class="ph-bold ph-flask"></i> 뷰어로 보기
           </button>
-          <button v-else-if="testMode" type="button" @click="setTestMode(false)" title="슈퍼어드민 화면으로 돌아갑니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-indigo-700">
+          <button v-else-if="testMode" type="button" @click="setTestMode(null)" title="슈퍼어드민 화면으로 돌아갑니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-indigo-700">
             <i class="ph-bold ph-flask"></i> 뷰어 보기 종료
           </button>
 

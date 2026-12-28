@@ -27,7 +27,7 @@ src/            Vue 화면(GAS 판 그대로). src/gasShim.js 가 google.script.
 public/assets/  파비콘·홈 화면 아이콘·manifest·링크 미리보기 이미지(og.png). 빌드 파일은 dist/assets/app/
 server/         Pages Functions: app.js(라우터) auth.js(카카오 로그인) api.js(RPC = GAS WebAppController, 권한 검사) services/(GAS 서비스의 D1 판 + admin.js 계정 승인·회원 연결 + bot.js 인증봇 명령)
 functions/      Pages 진입점([[path]].js → server/app.js)
-migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름, 0004_bot_commands = 인증봇 명령 중복 방지, 0005 = 걸음수 기록, 0006 = 챗봇 문구, 0007·0008 = 계정에 연결된 회원)
+migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름, 0004_bot_commands = 인증봇 명령 중복 방지, 0005 = 걸음수 기록, 0006 = 챗봇 문구, 0007~0009 = 계정에 연결된 회원)
 scripts/        seed.js(시트 CSV → D1), smoke.sh, sqlite.js(테스트용 스키마)
 test/           node:test (node:sqlite 위의 D1 대역)
 docs/           operations.md(운영 가이드) CHANGELOG.md(변경 이력) kakao-bot.md(인증봇 설계)
@@ -43,5 +43,5 @@ docs/           operations.md(운영 가이드) CHANGELOG.md(변경 이력) kaka
 - **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/reports` `/logs` `/phrases` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/members`·`/logs`·`/phrases`·`/admins` 로 오면 `/dashboard` 로 보낸다.
 - **연간 리포트** (2.15.0): **리포트** 메뉴(`/reports`)가 화면이 받은 기록으로 연도별 요약·종목 순위·내 리포트를 계산한다(`src/composables/report.js`, 집계 테이블 없음). **내 리포트** 는 관리자 탭에서 내 계정에 연결된 회원의 것만 보인다(2.16.0).
 - **돌아보기** (2.17.0): 리포트 맨 위 버튼으로 고른 연도의 기록을 카드로 넘겨 보고 요약을 이미지로 저장한다. 12월 31일이 든 주의 월요일부터 1월 31일까지는 대시보드 맨 위에도 뜬다(12월엔 그해, 1월엔 지난해). 기간과 카드 규칙은 `src/composables/recap.js`, 화면은 `src/components/YearRecap.vue`. 분기·월간 1등은 횟수로, 받은 상품은 리워드 설명(`2026-Q1 … 구매상품: …`)으로 따로 보여 준다(2.18.0). 모두 화면이 열릴 때 계산하므로 리워드를 등록하면 새로고침 뒤 바로 보인다.
-- **테스트 모드** (2.15.0): 슈퍼어드민이 헤더의 **뷰어로 보기** 로 일반 뷰어 화면을 확인한다. 권한은 서버가 낮춘다. 자세한 것은 [operations.md](docs/operations.md#권한과-승인).
+- **테스트 모드** (2.15.0): 슈퍼어드민이 헤더의 **뷰어로 보기** 로 일반 뷰어 화면을 확인한다. 어느 회원으로 볼지 고를 수 있다(2.19.0). 권한은 서버가 낮춘다. 자세한 것은 [operations.md](docs/operations.md#권한과-승인).
 - 날짜는 KST 벽시계 문자열로 저장한다(`YYYY-MM-DD`, `YYYY-MM-DD HH:mm:ss`). 화면이 받는 모양은 GAS 와 같다.
