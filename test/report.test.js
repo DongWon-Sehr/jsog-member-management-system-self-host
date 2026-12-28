@@ -100,7 +100,7 @@ test('끝난 해: 마지막 운동주가 끝난 다음 날부터. 뒤에 휴식�
   assert.deepEqual(['2026-12-28', '2027-01-01'].map((d) => open([work], d)), [true, false]);
 });
 
-test('분기별 3위까지, 1인당 횟수와 한 번 평균 시간은 3명·10회 이상 종목만', () => {
+test('분기별 3위까지, 1인당 횟수는 3명·10회 이상, 한 번 평균 시간은 혼자라도 4회 이상 종목만', () => {
   const Q2 = week(2026, 4, 1, '2026-04-06', '2026-04-12');
   const r = build({
     weeks: [W26, Q2],
@@ -109,11 +109,12 @@ test('분기별 3위까지, 1인당 횟수와 한 번 평균 시간은 3명·10�
       ...['a', 'b', 'c', 'd', 'e'].flatMap((id) => logs(id, '2026-01-05', '수영', 2, 90)),
       ...logs('a', '2026-01-05', '수영', 1, 0), // 시간을 안 적은 기록은 평균 시간에서 뺀다
       ...logs('a', '2026-01-05', '스키', 20, 300), // 1명
-      ...['a', 'b', 'c'].flatMap((id) => logs(id, '2026-04-06', '등산', 3, 300)), // 9회
+      ...['a', 'b', 'c'].flatMap((id) => logs(id, '2026-04-06', '등산', 3, 200)), // 9회
+      ...logs('a', '2026-04-06', '댄스', 3, 400), // 3회
     ],
   });
   const names = (list) => list.map((t) => t.type);
-  assert.deepEqual(r.quarterTypes.map(names), [['스키', '요가', '수영'], ['등산'], [], []]);
+  assert.deepEqual(r.quarterTypes.map(names), [['스키', '요가', '수영'], ['등산', '댄스'], [], []]);
   assert.deepEqual(r.devoted.map((t) => [t.type, t.average]), [['요가', 4], ['수영', 2.2]]);
-  assert.deepEqual(r.longest.map((t) => [t.type, t.average]), [['수영', 90], ['요가', 60]]);
+  assert.deepEqual(r.longest.map((t) => [t.type, t.average]), [['스키', 300], ['등산', 200], ['수영', 90], ['요가', 60]]);
 });
