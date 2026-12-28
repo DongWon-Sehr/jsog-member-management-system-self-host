@@ -6,6 +6,8 @@ import { todayIso } from './weekUtils.js';
 const MIN_COMPARE = 3;
 /** 모임의 목표: 주 3회. */
 const WEEKLY_GOAL = 3;
+/** 최애 운동 아래에 보여 줄 다른 운동 수. */
+const OTHER_TYPES = 4;
 /** WHO 성인 권장: 중강도 신체 활동 주 150분. */
 export const WHO_WEEKLY_MINUTES = 150;
 
@@ -108,7 +110,10 @@ export function buildRecap(report, person, { wins, prizes, today = todayIso() } 
       key: 'time', minutes: person.minutes, missing: person.missing, weeklyMinutes: Math.floor(person.minutes / person.weekCount),
       compare: compare(timed, 'minutes', person.time.percent), joinedMonth: joinedMonthFor(tierOf(person.time, timed.length)),
     },
-    person.favorite && { key: 'favorite', type: person.favorite.type, count: person.favorite.count, missing: person.missing },
+    person.favorite && {
+      key: 'favorite', type: person.favorite.type, count: person.favorite.count, missing: person.missing,
+      others: person.otherTypes.slice(0, OTHER_TYPES).map(({ type, count }) => ({ type, count })),
+    },
     { key: 'month', months: person.monthly.flatMap((n, i) => (n === best ? [i + 1] : [])), count: best, monthly: person.monthly },
     wins.months.length > 0 && { key: 'monthWins', periods: wins.months },
     wins.quarters.length > 0 && { key: 'quarterWins', periods: wins.quarters },

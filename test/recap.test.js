@@ -40,7 +40,7 @@ test('상위 절반(50% 포함): 카드 순서와 값', () => {
   const r = recap('b', [...others, ['d', W1, 1]]);
   assert.deepEqual(r.keys, ['cover', 'count', 'time', 'favorite', 'month', 'rank', 'club', 'summary']);
   assert.deepEqual([r.cover.name, r.count.count, r.count.weeklyAverage, r.time.minutes], ['회원b', 8, 4, 480]);
-  assert.deepEqual([r.favorite.type, r.favorite.count, r.favorite.missing], ['헬스', 8, 0]);
+  assert.deepEqual([r.favorite.type, r.favorite.count, r.favorite.missing, r.favorite.others], ['헬스', 8, 0, []]);
   assert.deepEqual(r.rank, { key: 'rank', rank: 2, of: 4, percent: 50 });
   assert.deepEqual([r.club.total, r.club.topType, r.club.trend, r.club.partial], [25, '헬스', null, false]);
 });
@@ -158,4 +158,14 @@ test('1등 카드와 상품 카드는 따로: 1등이 아닌 분기의 상품만
   assert.deepEqual(cards([1, 2], [1]).keys.slice(5, 7), ['quarterWins', 'prizes']);
   assert.deepEqual(cards([1, 2], [1, 3]).prizes.prizes.map((p) => p.lucky), [false, true]);
   assert.deepEqual(recap('b', others, { wins: { quarters: [1], months: [2] }, prizes: [prize(1)] }).keys.slice(5, 8), ['monthWins', 'quarterWins', 'prizes']);
+});
+
+test('최애 운동 아래에는 다른 운동을 많이 한 순으로 4개까지, 알 수 없는 종류는 뺀다', () => {
+  const types = ['헬스', '헬스', '헬스', '헬스', '요가', '요가', '요가', '수영', '수영', '러닝', '댄스', '풋살', '기타'];
+  const report = buildReport({
+    weeks: WEEKS, members: [member('a')], workoutRecords: [record('a', W1, types.length)],
+    workoutLogs: types.map((workout_type, i) => ({ member_id: 'a', workout_date: '2026-01-05 20:00:00', workout_type, duration_minutes: 60 - i })),
+  }, 2026, '2027-06-01');
+  const { type, others } = buildRecap(report, report.people[0], { wins: NONE, prizes: [] }).find((c) => c.key === 'favorite');
+  assert.deepEqual([type, others.map((t) => `${t.type}${t.count}`)], ['헬스', ['요가3', '수영2', '러닝1', '댄스1']]);
 });

@@ -1,6 +1,6 @@
 // 돌아보기 표지의 폭죽. 캔버스 하나에 그리고, 조각이 다 사라지면 스스로 멈춘다.
-const GRAVITY = 420;
-const DRAG = 1.9;
+const GRAVITY = 260;
+const DRAG = 1.6;
 
 export function createFireworks(canvas) {
   const ctx = canvas.getContext('2d');
@@ -43,7 +43,7 @@ export function createFireworks(canvas) {
       const speed = power * (0.35 + Math.random() * 0.65);
       sparks.push({
         x: x * clientWidth, y: y * clientHeight, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - power * 0.25,
-        age: 0, life: 0.9 + Math.random() * 0.8, size: 3 + Math.random() * 4, turn: angle, spin: Math.random() * 10 - 5, color: colors[i % colors.length],
+        age: 0, life: 1.2 + Math.random() * 0.9, size: 3 + Math.random() * 4, turn: angle, spin: Math.random() * 6 - 3, color: colors[i % colors.length],
       });
     }
     if (!frame) {
