@@ -118,7 +118,7 @@ test('테스트 모드: 슈퍼어드민이 뷰어와 똑같이 받고, 끄면 �
   assert.ok(out.headers.getSetCookie().some((c) => c.startsWith('jsog_test_mode=; Max-Age=0')));
 });
 
-test('0007: 계정이 있는 DB 에도 적용되고, 연결 없는 계정은 여럿이어도 회원 하나는 계정 하나에만', () => {
+test('0007·0008: 계정이 있는 DB 에도 적용되고, 회원 하나를 여러 계정에 연결할 수 있다', () => {
   const dir = new URL('../migrations/', import.meta.url);
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
@@ -129,7 +129,7 @@ test('0007: 계정이 있는 DB 에도 적용되고, 연결 없는 계정은 여
   assert.deepEqual(db.prepare('SELECT member_id FROM admins').all().map((r) => r.member_id), [null, null]);
   addMember(db, { id: 'm1' });
   db.exec("UPDATE admins SET member_id = 'm1' WHERE kakao_id = '1'");
-  assert.throws(() => db.exec("UPDATE admins SET member_id = 'm1' WHERE kakao_id = '2'"), /UNIQUE/);
+  db.exec("UPDATE admins SET member_id = 'm1' WHERE kakao_id = '2'");
   assert.throws(() => db.exec("UPDATE admins SET member_id = 'none' WHERE kakao_id = '2'"), /FOREIGN KEY/);
 });
 
@@ -149,7 +149,6 @@ test('회원 연결: 승인과 함께 저장되고, 바꾸고 지울 수 있고,
   assert.equal((await rpc(app, admin, 'apiGetAdmins')).body.data.find((a) => a.me).member_id, 'm1');
 
   // 연결이 안 되면 승인도 안 된다
-  assert.match((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED', 'm1')).body.message, /이미 다른 계정\(닉1111\)에 연결된 회원/);
   assert.match((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED', 'none')).body.message, /회원을 찾을 수 없습니다/);
   assert.deepEqual(accountOf('2222'), { status: 'PENDING', member_id: null });
   assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED', 'm2')).body.data, true);
@@ -158,12 +157,13 @@ test('회원 연결: 승인과 함께 저장되고, 바꾸고 지울 수 있고,
   assert.equal((await meOf(viewer)).memberId, 'm2');
 
   // 변경·해제·오류
-  assert.match((await rpc(app, admin, 'apiSetAdminMember', '2222', 'm1')).body.message, /이미 다른 계정/);
   assert.match((await rpc(app, admin, 'apiSetAdminMember', '2222', 'none')).body.message, /회원을 찾을 수 없습니다/);
   for (const id of ['3333', '9999']) assert.match((await rpc(app, admin, 'apiSetAdminMember', id, null)).body.message, /승인된 계정을 찾을 수 없습니다/);
+  // 한 회원을 두 계정에 연결할 수 있고, 한쪽을 지워도 다른 쪽은 남는다
+  assert.equal((await rpc(app, admin, 'apiSetAdminMember', '2222', 'm1')).body.data, true);
+  assert.deepEqual([(await meOf(admin)).memberId, (await meOf(viewer)).memberId], ['m1', 'm1']);
   await rpc(app, admin, 'apiSetAdminMember', '1111', null);
   assert.equal((await meOf(admin)).memberId, null);
-  await rpc(app, admin, 'apiSetAdminMember', '2222', 'm1');
   assert.equal(accountOf('2222').member_id, 'm1');
 
   // 뷰어와 테스트 모드는 못 바꾼다
