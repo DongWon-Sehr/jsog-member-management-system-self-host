@@ -45,19 +45,23 @@
         <!-- 연간 순위 -->
         <section class="space-y-4">
           <h3 class="text-lg font-black text-gray-800">연간 순위</h3>
-          <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-            <p class="text-xs font-bold text-gray-400 mb-4">{{ year }}년 인증 횟수 {{ TOP_RANK }}위까지입니다. 횟수가 같으면 같은 순위입니다.</p>
-            <ol class="space-y-3">
-              <li v-for="p in topPeople" :key="p.id">
-                <div class="flex items-baseline justify-between gap-3 text-sm">
-                  <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-6 text-gray-400 font-black">{{ p.rank }}</span>{{ p.name }}</span>
-                  <span class="shrink-0 font-black text-indigo-600">{{ p.count.toLocaleString() }}회</span>
-                </div>
-                <div class="mt-1 ml-6 h-2 rounded-full bg-gray-100">
-                  <div class="h-2 rounded-full bg-indigo-500" :style="{ width: `${(p.count / topPeople[0].count) * 100}%` }"></div>
-                </div>
-              </li>
-            </ol>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            <div v-for="r in rankings" :key="r.title" class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
+              <h4 class="font-black text-gray-800">{{ r.title }}</h4>
+              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">{{ r.note }}</p>
+              <p v-if="r.rows.length === 0" class="py-8 text-center text-gray-400 font-bold">상세 기록이 없습니다.</p>
+              <ol class="space-y-3">
+                <li v-for="row in r.rows" :key="row.id">
+                  <div class="flex items-baseline justify-between gap-3 text-sm">
+                    <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-6 text-gray-400 font-black">{{ row.rank }}</span>{{ row.name }}</span>
+                    <span class="shrink-0 font-black text-indigo-600">{{ row.text }}</span>
+                  </div>
+                  <div class="mt-1 ml-6 h-2 rounded-full bg-gray-100">
+                    <div class="h-2 rounded-full bg-indigo-500" :style="{ width: `${(row.value / r.rows[0].value) * 100}%` }"></div>
+                  </div>
+                </li>
+              </ol>
+            </div>
           </div>
         </section>
 
@@ -171,13 +175,20 @@ watch(years, (list) => { if (!list.includes(year.value)) year.value = list[0] ??
 const emptyMonths = computed(() => report.value.gaps.filter((g) => g.missing === g.count).map((g) => `${g.month}월`).join('·'));
 const partialGaps = computed(() => report.value.gaps.filter((g) => g.missing < g.count));
 const topTypes = computed(() => report.value.types.filter((t) => t.rank <= TOP_RANK));
-const topPeople = computed(() => report.value.people.filter((p) => p.rank <= TOP_RANK));
 
 const formatMinutes = (total) => {
   const h = Math.floor(total / 60);
   const m = Math.round(total % 60);
   return [h && `${h.toLocaleString()}시간`, (m || !h) && `${m}분`].filter(Boolean).join(' ');
 };
+const rankings = computed(() => {
+  const { people } = report.value;
+  const byTime = people.filter((p) => p.time?.rank <= TOP_RANK).sort((a, b) => a.time.rank - b.time.rank);
+  return [
+    { title: '운동 횟수', note: `인증 횟수 ${TOP_RANK}위까지`, rows: people.filter((p) => p.rank <= TOP_RANK).map((p) => ({ id: p.id, name: p.name, rank: p.rank, value: p.count, text: `${p.count.toLocaleString()}회` })) },
+    { title: '운동 시간', note: `상세 기록의 운동 시간 ${TOP_RANK}위까지`, rows: byTime.map((p) => ({ id: p.id, name: p.name, rank: p.time.rank, value: p.minutes, text: formatMinutes(p.minutes) })) },
+  ];
+});
 const comparedToPrev = (now, prev) => {
   if (!prev) return `${year.value - 1}년${report.value.inProgress ? ' 같은 기간' : ''} 기록 없음`;
   const diff = now - prev;
