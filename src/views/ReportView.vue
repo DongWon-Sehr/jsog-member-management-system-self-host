@@ -101,12 +101,7 @@
 
         <!-- 개인 -->
         <section class="space-y-4">
-          <div class="flex items-center justify-between gap-3">
-            <h3 class="text-lg font-black text-gray-800">개인 리포트</h3>
-            <select v-model="memberId" aria-label="회원" class="min-w-0 bg-white border-2 border-indigo-100 rounded-xl px-3 py-2 text-indigo-700 font-bold outline-none cursor-pointer focus:border-indigo-500">
-              <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option>
-            </select>
-          </div>
+          <h3 class="text-lg font-black text-gray-800">내 리포트</h3>
           <template v-if="person">
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <div v-for="s in personSummary" :key="s.label" class="bg-white p-4 sm:p-6 rounded-2xl border border-gray-100 shadow-sm">
@@ -124,6 +119,7 @@
               <template v-if="person.missing > 0">상세 기록이 없는 {{ person.missing }}회는 운동 시간과 최애 운동에 들어가지 않습니다.</template>
             </p>
           </template>
+          <p v-else class="bg-white px-5 py-10 rounded-3xl border border-gray-100 shadow-sm text-center text-gray-400 font-bold">{{ noPersonText }}</p>
         </section>
       </div>
     </div>
@@ -135,26 +131,24 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useStore } from '../composables/useStore';
 import { STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
 
-const { weeks, workoutRecords, workoutLogs, sortedMembers, isLoading } = useStore();
+const { weeks, workoutRecords, workoutLogs, sortedMembers, isLoading, me, isSuperAdmin } = useStore();
 const TOP_TYPES = 10;
 
 const data = computed(() => ({ weeks: weeks.value, workoutRecords: workoutRecords.value, workoutLogs: workoutLogs.value, members: sortedMembers.value }));
 const years = computed(() => reportYears(data.value));
 const year = ref(null);
-const memberId = ref(null);
 const showAllTypes = ref(false);
 
 const report = computed(() => (years.value.includes(year.value) ? buildReport(data.value, year.value) : null));
-// 고르기 쉽게 다른 화면과 같은 가입순
-const people = computed(() => {
-  const byId = new Map(report.value?.people.map((p) => [p.id, p]));
-  return sortedMembers.value.filter((m) => byId.has(m.id)).map((m) => byId.get(m.id));
+// 내 계정에 연결된 회원(관리자 탭에서 연결). 그 해 기록이 없으면 null
+const person = computed(() => report.value?.people.find((p) => p.id === me.value?.memberId) ?? null);
+const noPersonText = computed(() => {
+  if (me.value?.memberId) return `${year.value}년 인증 기록이 없습니다.`;
+  return isSuperAdmin.value ? '관리자 메뉴에서 내 계정에 회원을 연결해 주세요.' : '관리자에게 회원 연결을 요청해 주세요.';
 });
-const person = computed(() => people.value.find((p) => p.id === memberId.value) ?? null);
 
-// 첫 데이터는 화면이 뜬 뒤에 온다. 해를 바꿔 그 회원의 기록이 없으면 첫 회원으로
+// 첫 데이터는 화면이 뜬 뒤에 온다
 watch(years, (list) => { if (!list.includes(year.value)) year.value = list[0] ?? null; }, { immediate: true });
-watch(people, (list) => { if (!list.some((p) => p.id === memberId.value)) memberId.value = list[0]?.id ?? null; }, { immediate: true });
 
 const emptyMonths = computed(() => report.value.gaps.filter((g) => g.missing === g.count).map((g) => `${g.month}월`).join('·'));
 const partialGaps = computed(() => report.value.gaps.filter((g) => g.missing < g.count));

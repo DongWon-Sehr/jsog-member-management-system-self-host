@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { issueSession } from '../server/auth.js';
 import { loadEnv } from '../server/env.js';
-import { BINDINGS, ORIGIN, login, makeApp, rpc } from './helpers.js';
+import { BINDINGS, ORIGIN, addMember, login, makeApp, rpc } from './helpers.js';
 
 const env = loadEnv(BINDINGS);
 
@@ -38,7 +40,7 @@ test('처음 로그인한 사람은 SUPER_ADMIN: 앱 화면과 RPC 사용, 내 �
   }
   assert.equal((await app.request('/nope', { headers: { cookie } })).status, 404);
   const r = await rpc(app, cookie, 'apiLoadInitialData');
-  assert.deepEqual(r.body.data.me, { nickname: '닉1111', role: 'SUPER_ADMIN' });
+  assert.deepEqual(r.body.data.me, { nickname: '닉1111', role: 'SUPER_ADMIN', memberId: null });
   // 다시 로그인해도 그대로
   assert.ok((await login(app, '1111')).cookie);
 });
@@ -97,9 +99,9 @@ test('테스트 모드: 슈퍼어드민이 뷰어와 똑같이 받고, 끄면 �
   const testing = `${admin}; jsog_test_mode=1`;
 
   const { me, ...seen } = (await rpc(app, testing, 'apiLoadInitialData')).body.data;
-  assert.deepEqual(me, { nickname: '닉1111', role: 'VIEWER', testMode: true });
+  assert.deepEqual(me, { nickname: '닉1111', role: 'VIEWER', memberId: null, testMode: true });
   const { me: viewerMe, ...viewerSeen } = (await rpc(app, `${viewer}; jsog_test_mode=1`, 'apiLoadInitialData')).body.data;
-  assert.deepEqual(viewerMe, { nickname: '닉2222', role: 'VIEWER' });
+  assert.deepEqual(viewerMe, { nickname: '닉2222', role: 'VIEWER', memberId: null });
   assert.deepEqual(seen, viewerSeen);
   assert.equal('bank_account' in seen.members[0], false);
   assert.deepEqual(seen.recentLogs, []);
@@ -114,6 +116,68 @@ test('테스트 모드: 슈퍼어드민이 뷰어와 똑같이 받고, 끄면 �
   assert.equal((await app.request('/admins', { headers: { cookie: admin } })).status, 200);
   const out = await app.request('/auth/logout', { method: 'POST', headers: { origin: ORIGIN, cookie: testing } });
   assert.ok(out.headers.getSetCookie().some((c) => c.startsWith('jsog_test_mode=; Max-Age=0')));
+});
+
+test('0007: 계정이 있는 DB 에도 적용되고, 연결 없는 계정은 여럿이어도 회원 하나는 계정 하나에만', () => {
+  const dir = new URL('../migrations/', import.meta.url);
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) {
+    if (f.startsWith('0007')) db.exec("INSERT INTO admins (kakao_id, created_at, updated_at, last_login_at) VALUES ('1', '', '', ''), ('2', '', '', '')");
+    db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  }
+  assert.deepEqual(db.prepare('SELECT member_id FROM admins').all().map((r) => r.member_id), [null, null]);
+  addMember(db, { id: 'm1' });
+  db.exec("UPDATE admins SET member_id = 'm1' WHERE kakao_id = '1'");
+  assert.throws(() => db.exec("UPDATE admins SET member_id = 'm1' WHERE kakao_id = '2'"), /UNIQUE/);
+  assert.throws(() => db.exec("UPDATE admins SET member_id = 'none' WHERE kakao_id = '2'"), /FOREIGN KEY/);
+});
+
+test('회원 연결: 승인과 함께 저장되고, 바꾸고 지울 수 있고, 다시 로그인해도 남고, 해제하면 풀린다', async () => {
+  const app = makeApp();
+  const admin = (await login(app, '1111')).cookie;
+  await login(app, '2222');
+  await login(app, '3333');
+  for (const id of ['m1', 'm2']) addMember(app.raw, { id });
+  const accountOf = (id) => ({ ...app.raw.prepare('SELECT status, member_id FROM admins WHERE kakao_id = ?').get(id) });
+  const meOf = async (cookie) => (await rpc(app, cookie, 'apiLoadInitialData')).body.data.me;
+
+  // 자기 계정도 연결할 수 있고 테스트 모드에서도 그대로
+  assert.equal((await rpc(app, admin, 'apiSetAdminMember', '1111', 'm1')).body.data, true);
+  assert.equal((await meOf(admin)).memberId, 'm1');
+  assert.equal((await meOf(`${admin}; jsog_test_mode=1`)).memberId, 'm1');
+  assert.equal((await rpc(app, admin, 'apiGetAdmins')).body.data.find((a) => a.me).member_id, 'm1');
+
+  // 연결이 안 되면 승인도 안 된다
+  assert.match((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED', 'm1')).body.message, /이미 다른 계정\(닉1111\)에 연결된 회원/);
+  assert.match((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED', 'none')).body.message, /회원을 찾을 수 없습니다/);
+  assert.deepEqual(accountOf('2222'), { status: 'PENDING', member_id: null });
+  assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED', 'm2')).body.data, true);
+  assert.deepEqual(accountOf('2222'), { status: 'APPROVED', member_id: 'm2' });
+  const viewer = (await login(app, '2222')).cookie; // 다시 로그인
+  assert.equal((await meOf(viewer)).memberId, 'm2');
+
+  // 변경·해제·오류
+  assert.match((await rpc(app, admin, 'apiSetAdminMember', '2222', 'm1')).body.message, /이미 다른 계정/);
+  assert.match((await rpc(app, admin, 'apiSetAdminMember', '2222', 'none')).body.message, /회원을 찾을 수 없습니다/);
+  for (const id of ['3333', '9999']) assert.match((await rpc(app, admin, 'apiSetAdminMember', id, null)).body.message, /승인된 계정을 찾을 수 없습니다/);
+  await rpc(app, admin, 'apiSetAdminMember', '1111', null);
+  assert.equal((await meOf(admin)).memberId, null);
+  await rpc(app, admin, 'apiSetAdminMember', '2222', 'm1');
+  assert.equal(accountOf('2222').member_id, 'm1');
+
+  // 뷰어와 테스트 모드는 못 바꾼다
+  for (const cookie of [viewer, `${admin}; jsog_test_mode=1`]) {
+    assert.match((await rpc(app, cookie, 'apiSetAdminMember', '2222', 'm2')).body.message, /보기 전용/);
+  }
+  assert.equal(accountOf('2222').member_id, 'm1');
+
+  // 권한 해제 → 그 회원을 다른 계정에. 회원 없이 승인도 된다
+  await rpc(app, admin, 'apiSetAdminStatus', '2222', 'REJECTED');
+  assert.deepEqual(accountOf('2222'), { status: 'REJECTED', member_id: null });
+  assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '3333', 'APPROVED', 'm1')).body.data, true);
+  assert.equal((await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED')).body.data, true);
+  assert.deepEqual(accountOf('2222'), { status: 'APPROVED', member_id: null });
 });
 
 test('state 위조·카카오 오류는 로그인 화면으로', async () => {
