@@ -49,7 +49,10 @@ export async function currentUser({ env, db }, request) {
   const cookies = parseCookies(request.headers.get('cookie'));
   const id = verifySession(cookies[SESSION_COOKIE], env);
   const user = id ? await getApprovedUser(db, id) : null;
-  return cookies[TEST_MODE_COOKIE] && isSuperAdmin(user) ? { ...user, role: 'VIEWER', testMode: true } : user;
+  const viewAs = cookies[TEST_MODE_COOKIE];
+  if (!viewAs || !isSuperAdmin(user)) return user;
+  // 쿠키 값: '1' = 내 계정에 연결된 회원, 'none' = 연결 안 된 계정, 그 밖에는 회원 id
+  return { ...user, role: 'VIEWER', testMode: true, member_id: viewAs === '1' ? user.member_id : viewAs === 'none' ? null : viewAs };
 }
 
 /** CSRF: 상태를 바꾸는 POST 는 같은 출처에서 온 것만. */
