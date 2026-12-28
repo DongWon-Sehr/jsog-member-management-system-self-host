@@ -36,26 +36,22 @@ export async function getAdmins(db, user) {
   return list.map((a) => ({ ...a, me: a.kakao_id === user.kakao_id }));
 }
 
-/** 이 계정에 연결할 회원 id. 비었으면 null, 없는 회원이거나 다른 계정에 연결돼 있으면 오류. */
-async function linkableMember(db, kakaoId, memberId) {
+/** 연결할 회원 id. 비었으면 null, 없는 회원이면 오류. 한 회원을 여러 계정에 연결해도 된다. */
+async function linkableMember(db, memberId) {
   if (!text(memberId)) return null;
-  const member = await db
-    .prepare('SELECT m.id, a.kakao_id, a.nickname FROM member m LEFT JOIN admins a ON a.member_id = m.id AND a.kakao_id <> ? WHERE m.id = ?')
-    .bind(text(kakaoId), text(memberId))
-    .first();
+  const member = await db.prepare('SELECT id FROM member WHERE id = ?').bind(text(memberId)).first();
   if (!member) throw new Error('회원을 찾을 수 없습니다.');
-  if (member.kakao_id) throw new Error(`이미 다른 계정(${member.nickname || '이름 없음'})에 연결된 회원입니다.`);
   return member.id;
 }
 
 /**
  * 승인(→ 뷰어)·거절·해제. 자기 자신은 못 바꾼다(마지막 SUPER_ADMIN 이 스스로 잠기는 것을 막는다).
- * 승인은 회원 연결(memberId, 없어도 됨)과 한 번에 저장하고, 거절·해제는 연결을 지운다(그 회원을 다른 계정에 연결할 수 있게).
+ * 승인은 회원 연결(memberId, 없어도 됨)과 한 번에 저장하고, 거절·해제는 연결을 지운다.
  */
 export async function setAdminStatus(db, user, kakaoId, status, memberId) {
   if (!STATUSES.includes(status)) throw new Error(`알 수 없는 상태: ${status}`);
   if (text(kakaoId) === user.kakao_id) throw new Error('자기 자신의 권한은 바꿀 수 없습니다.');
-  const linked = status === 'APPROVED' ? await linkableMember(db, kakaoId, memberId) : null;
+  const linked = status === 'APPROVED' ? await linkableMember(db, memberId) : null;
   const r = await db
     .prepare("UPDATE admins SET status = ?1, member_id = CASE WHEN ?1 = 'APPROVED' THEN COALESCE(?2, member_id) END, updated_at = ?3 WHERE kakao_id = ?4")
     .bind(status, linked, nowKst(), text(kakaoId))
@@ -65,7 +61,7 @@ export async function setAdminStatus(db, user, kakaoId, status, memberId) {
 
 /** 승인된 계정(자기 자신 포함)의 회원 연결·변경, memberId 가 비면 연결 해제. */
 export async function setAdminMember(db, kakaoId, memberId) {
-  const linked = await linkableMember(db, kakaoId, memberId);
+  const linked = await linkableMember(db, memberId);
   const r = await db.prepare("UPDATE admins SET member_id = ?, updated_at = ? WHERE kakao_id = ? AND status = 'APPROVED'").bind(linked, nowKst(), text(kakaoId)).run();
   if (r.meta.changes === 0) throw new Error('승인된 계정을 찾을 수 없습니다.');
   return true;
