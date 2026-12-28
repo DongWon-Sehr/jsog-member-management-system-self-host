@@ -84,7 +84,7 @@ test('칭찬 단계: 상위 30%·70% 경계, 비교값은 모두에게', () => {
   const ten = Array.from({ length: 10 }, (_, i) => [`m${i}`, W1, 20 - i]);
   const at = (rank) => recap(`m${rank - 1}`, ten).count;
   assert.deepEqual([1, 3, 4, 7].map((r) => [at(r).compare.percent, at(r).tier]), [[10, 'top'], [30, 'top'], [40, 'middle'], [70, 'middle']]);
-  assert.deepEqual([at(8).tier, at(10).compare], ['rest', { percent: 100, median: 15.5 }]);
+  assert.deepEqual([at(8).tier, at(10).compare], ['rest', { percent: null, median: 15.5 }]);
   assert.equal(recap('a', others).count.tier, 'top'); // 3명 중 1위는 34% 여도 1등
 });
 
@@ -107,7 +107,7 @@ test('하위권이라도 주 3.0회면 습관을 만들자고 하지 않는다',
   const title = (n) => recap('d', [['a', weeks[0], 60], ['b', weeks[0], 50], ['c', weeks[0], 40], ['d', weeks[0], n]], { weeks }).count;
   assert.deepEqual([title(30).weeklyAverage, title(30).praise[0]], [3, '벌써 습관이 됐네요!']);
   assert.deepEqual([title(29).weeklyAverage, title(29).praise[0]], [2.9, '한 번 한 번 애쓴 거 알아요']);
-  assert.equal(title(30).compare.percent, 100);
+  assert.equal(title(30).compare.percent, null);
 });
 
 test('중간 합류: 2월 이후 합류한 하위권에게만 합류한 달을 알린다', () => {
@@ -157,4 +157,5 @@ test('1등 카드와 상품 카드는 따로: 1등이 아닌 분기의 상품만
   assert.deepEqual(cards([], [3]).keys.slice(5, 7), ['prizes', 'club']);
   assert.deepEqual(cards([1, 2], [1]).keys.slice(5, 7), ['quarterWins', 'prizes']);
   assert.deepEqual(cards([1, 2], [1, 3]).prizes.prizes.map((p) => p.lucky), [false, true]);
+  assert.deepEqual(recap('b', others, { wins: { quarters: [1], months: [2] }, prizes: [prize(1)] }).keys.slice(5, 8), ['monthWins', 'quarterWins', 'prizes']);
 });

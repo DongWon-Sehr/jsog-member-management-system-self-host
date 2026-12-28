@@ -95,7 +95,8 @@ export function buildRecap(report, person, { wins, prizes, today = todayIso() } 
   // 화면에 3.0 으로 보이면 3회로 친다
   const steady = Number(person.weeklyAverage.toFixed(1)) >= WEEKLY_GOAL;
   const praise = tier !== 'rest' ? tier : steady ? 'steady' : joinedMonthFor(tier) ? 'newcomer' : 'rest';
-  const compare = (list, key, percent) => (list.length < MIN_COMPARE ? null : { percent, median: median(list.map((p) => p[key])) });
+  // 꼴찌에게 '상위 100%' 는 보이지 않는다
+  const compare = (list, key, percent) => (list.length < MIN_COMPARE ? null : { percent: percent < 100 ? percent : null, median: median(list.map((p) => p[key])) });
   const best = Math.max(...person.monthly);
   const cards = [
     { key: 'cover', name: person.name },
@@ -109,8 +110,8 @@ export function buildRecap(report, person, { wins, prizes, today = todayIso() } 
     },
     person.favorite && { key: 'favorite', type: person.favorite.type, count: person.favorite.count, missing: person.missing },
     { key: 'month', months: person.monthly.flatMap((n, i) => (n === best ? [i + 1] : [])), count: best, monthly: person.monthly },
-    wins.quarters.length > 0 && { key: 'quarterWins', periods: wins.quarters },
     wins.months.length > 0 && { key: 'monthWins', periods: wins.months },
+    wins.quarters.length > 0 && { key: 'quarterWins', periods: wins.quarters },
     // 횟수 1등이 아닌 분기에 받은 상품은 다른 말로 축하한다
     prizes.length > 0 && { key: 'prizes', prizes: prizes.map((p) => ({ ...p, lucky: !wins.quarters.includes(p.quarter) })) },
   ];
