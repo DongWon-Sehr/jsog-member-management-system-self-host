@@ -68,57 +68,39 @@
         <!-- 종목 -->
         <section class="space-y-4">
           <h3 class="text-lg font-black text-gray-800">종목</h3>
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-            <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm lg:row-span-2">
-              <h4 class="font-black text-gray-800">인기 종목</h4>
-              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">비슷한 이름은 한 종목으로 합쳤습니다(춤 → 댄스, 조깅 → 러닝 등).</p>
-              <p v-if="report.types.length === 0" class="py-8 text-center text-gray-400 font-bold">상세 기록이 없습니다.</p>
-              <ol class="space-y-3">
-                <li v-for="t in topTypes" :key="t.type">
-                  <div class="flex items-baseline justify-between gap-3 text-sm">
-                    <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-6 text-gray-400 font-black">{{ t.rank }}</span>{{ t.type }}</span>
-                    <span class="shrink-0 font-black text-indigo-600">{{ t.count }}회 <span class="text-xs font-bold text-gray-400">· {{ t.members }}명</span></span>
-                  </div>
-                  <div class="mt-1 ml-6 h-2 rounded-full bg-gray-100">
-                    <div class="h-2 rounded-full bg-indigo-500" :style="{ width: `${(t.count / report.types[0].count) * 100}%` }"></div>
-                  </div>
-                </li>
-              </ol>
-              <p v-if="report.unknownCount > 0" class="mt-4 text-xs font-bold text-gray-400">종류를 알 수 없는 기록 {{ report.unknownCount }}회는 모든 종목 순위에서 뺐습니다.</p>
-            </div>
-
-            <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800">올해의 트렌드</h4>
-              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">작년보다 비중이 많이 늘어난 종목 (그 해 {{ TREND_MIN_MEMBERS }}명 이상 참여{{ report.inProgress ? ', 작년 같은 주차까지와 비교' : '' }})</p>
-              <p v-if="!report.trends" class="py-8 text-center text-gray-400 font-bold">{{ year - 1 }}년 기록이 없어 비교할 수 없습니다.</p>
-              <p v-else-if="report.trends.length === 0" class="py-8 text-center text-gray-400 font-bold">조건에 맞는 종목이 없습니다.</p>
-              <ol v-else class="divide-y divide-gray-100">
-                <li v-for="(t, i) in report.trends" :key="t.type" class="py-3 flex items-center justify-between gap-3">
-                  <span class="font-bold text-gray-900 text-sm"><span class="inline-block w-6 text-gray-400 font-black">{{ i + 1 }}</span>{{ t.type }}</span>
-                  <span class="text-right shrink-0">
-                    <span class="block text-sm font-black text-emerald-600">+{{ (t.gain * 100).toFixed(1) }}%p</span>
-                    <span class="block text-xs font-bold text-gray-400">{{ t.prevCount }}회 → {{ t.count }}회 · {{ t.members }}명</span>
-                  </span>
-                </li>
-              </ol>
-            </div>
-
-            <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800">꾸준히 사랑받은 운동</h4>
-              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">{{ report.steadyYears.join('·') }}년 모두 횟수 {{ STEADY_TOP }}위 안에 든 종목</p>
-              <p v-if="!report.steady" class="py-8 text-center text-gray-400 font-bold">두 해 이상의 기록이 있어야 볼 수 있습니다.</p>
-              <p v-else-if="report.steady.length === 0" class="py-8 text-center text-gray-400 font-bold">조건에 맞는 종목이 없습니다.</p>
-              <ul v-else class="divide-y divide-gray-100">
-                <li v-for="t in report.steady" :key="t.type" class="py-3 flex items-center justify-between gap-3">
-                  <span class="font-bold text-gray-900 text-sm">{{ t.type }}</span>
-                  <span class="text-right shrink-0">
-                    <span class="block text-sm font-black text-indigo-600">{{ report.steadyMonths }}개월 중 {{ t.activeMonths }}개월</span>
-                    <span class="block text-xs font-bold text-gray-400">누적 {{ t.count.toLocaleString() }}회</span>
-                  </span>
-                </li>
-              </ul>
+          <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
+            <h4 class="font-black text-gray-800">⭐️ 분기별 인기 운동</h4>
+            <p class="text-xs font-bold text-gray-400 mt-1 mb-4">횟수 3위까지입니다. 비슷한 이름은 한 종목으로 합쳤습니다(춤 → 댄스, 조깅 → 러닝 등).</p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div v-for="(list, i) in report.quarterTypes" :key="i" class="bg-gray-50 rounded-2xl border border-gray-100 p-4">
+                <h5 class="text-xs font-black text-gray-500 mb-2">{{ i + 1 }}분기</h5>
+                <p v-if="list.length === 0" class="text-sm font-bold text-gray-400">기록 없음</p>
+                <ol v-else class="space-y-1.5">
+                  <li v-for="t in list" :key="t.type" class="flex items-baseline justify-between gap-2 text-sm">
+                    <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-5 text-gray-400 font-black">{{ t.rank }}</span>{{ t.type }}</span>
+                    <span class="shrink-0 font-black text-indigo-600">{{ t.count }}회</span>
+                  </li>
+                </ol>
+              </div>
             </div>
           </div>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+            <div v-for="c in typeCards" :key="c.title" class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
+              <h4 class="font-black text-gray-800">{{ c.title }}</h4>
+              <p class="text-xs font-bold text-gray-400 mt-1 mb-4">{{ c.note }}</p>
+              <p v-if="!c.rows?.length" class="py-8 text-center text-gray-400 font-bold">{{ c.rows ? '조건에 맞는 종목이 없습니다.' : c.missing }}</p>
+              <ol v-else class="divide-y divide-gray-100">
+                <li v-for="(t, i) in c.rows" :key="t.type" class="py-3 flex items-center justify-between gap-3">
+                  <span class="font-bold text-gray-900 text-sm"><span v-if="c.ranked" class="inline-block w-6 text-gray-400 font-black">{{ i + 1 }}</span>{{ t.type }}</span>
+                  <span class="text-right shrink-0">
+                    <span class="block text-sm font-black" :class="c.color">{{ t.main }}</span>
+                    <span class="block text-xs font-bold text-gray-400">{{ t.sub }}</span>
+                  </span>
+                </li>
+              </ol>
+            </div>
+          </div>
+          <p v-if="report.unknownCount > 0" class="text-xs font-bold text-gray-400">종류를 알 수 없는 기록 {{ report.unknownCount }}회는 모든 종목 순위에서 뺐습니다.</p>
         </section>
 
         <!-- 개인 -->
@@ -152,7 +134,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import YearRecap from '../components/YearRecap.vue';
 import { useStore } from '../composables/useStore';
-import { STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
+import { AVERAGE_MIN_COUNT, STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
 
 const { weeks, workoutRecords, workoutLogs, sortedMembers, isLoading, me, isSuperAdmin } = useStore();
 const TOP_RANK = 5;
@@ -174,7 +156,6 @@ watch(years, (list) => { if (!list.includes(year.value)) year.value = list[0] ??
 
 const emptyMonths = computed(() => report.value.gaps.filter((g) => g.missing === g.count).map((g) => `${g.month}월`).join('·'));
 const partialGaps = computed(() => report.value.gaps.filter((g) => g.missing < g.count));
-const topTypes = computed(() => report.value.types.filter((t) => t.rank <= TOP_RANK));
 
 const formatMinutes = (total) => {
   const h = Math.floor(total / 60);
@@ -187,6 +168,30 @@ const rankings = computed(() => {
   return [
     { title: '운동 횟수', note: `인증 횟수 ${TOP_RANK}위까지`, rows: people.filter((p) => p.rank <= TOP_RANK).map((p) => ({ id: p.id, name: p.name, rank: p.rank, value: p.count, text: `${p.count.toLocaleString()}회` })) },
     { title: '운동 시간', note: `상세 기록의 운동 시간 ${TOP_RANK}위까지`, rows: byTime.map((p) => ({ id: p.id, name: p.name, rank: p.time.rank, value: p.minutes, text: formatMinutes(p.minutes) })) },
+  ];
+});
+const typeCards = computed(() => {
+  const r = report.value;
+  const averageNote = `${TREND_MIN_MEMBERS}명 이상, 모두 ${AVERAGE_MIN_COUNT}회 이상 한 종목`;
+  return [
+    {
+      title: '🔥 올해의 트렌드', ranked: true, color: 'text-emerald-600', missing: `${r.year - 1}년 기록이 없어 비교할 수 없습니다.`,
+      note: `작년보다 비중이 많이 늘어난 종목 (그 해 ${TREND_MIN_MEMBERS}명 이상 참여${r.inProgress ? ', 작년 같은 주차까지와 비교' : ''})`,
+      rows: r.trends?.map((t) => ({ type: t.type, main: `+${(t.gain * 100).toFixed(1)}%p`, sub: `${t.prevCount}회 → ${t.count}회 · ${t.members}명` })),
+    },
+    {
+      title: '💕 꾸준히 사랑받은 운동', color: 'text-indigo-600', missing: '두 해 이상의 기록이 있어야 볼 수 있습니다.',
+      note: `${r.steadyYears.join('·')}년 모두 횟수 ${STEADY_TOP}위 안에 든 종목`,
+      rows: r.steady?.map((t) => ({ type: t.type, main: `${r.steadyMonths}개월 중 ${t.activeMonths}개월`, sub: `누적 ${t.count.toLocaleString()}회` })),
+    },
+    {
+      title: '😍 한번 하면 빠지는 운동', ranked: true, color: 'text-indigo-600', note: `한 사람이 한 해 동안 한 평균 횟수 (${averageNote})`,
+      rows: r.devoted.map((t) => ({ type: t.type, main: `1인당 ${t.average.toFixed(1)}회`, sub: `${t.count}회 · ${t.members}명` })),
+    },
+    {
+      title: '🐢 한 번에 오래 하는 운동', ranked: true, color: 'text-indigo-600', note: `한 번 할 때 평균 시간 (${averageNote})`,
+      rows: r.longest.map((t) => ({ type: t.type, main: formatMinutes(Math.round(t.average)), sub: `${t.count}회 · ${t.members}명` })),
+    },
   ];
 });
 const comparedToPrev = (now, prev) => {
