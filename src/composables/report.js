@@ -26,9 +26,9 @@ export function reportType(raw) {
   return ALIASES.get(key) ?? String(raw).trim();
 }
 
-const sumOf = (list, key) => list.reduce((sum, x) => sum + x[key], 0);
+export const sumOf = (list, key) => list.reduce((sum, x) => sum + x[key], 0);
 const uniq = (list, key) => new Set(list.map((x) => x[key])).size;
-const groupBy = (list, keyOf) => {
+export const groupBy = (list, keyOf) => {
   const groups = new Map();
   for (const x of list) {
     const key = keyOf(x);
@@ -47,7 +47,7 @@ const labelOf = (x) => `${Number(x.year)}-${Number(x.month)}-${Number(x.week_num
 const positionOf = (week) => Number(week.month) * 100 + Number(week.week_number);
 
 /** 기록에 주차를 붙인다. counts = 횟수, details = 상세 기록. */
-function joinWeeks({ weeks, workoutRecords, workoutLogs }) {
+export function joinWeeks({ weeks, workoutRecords, workoutLogs }) {
   const active = weeks.filter(isWorkoutWeek);
   const byLabel = new Map(active.map((w) => [labelOf(w), w]));
   const counts = workoutRecords
@@ -160,13 +160,16 @@ function buildPeople(members, { counts, details, prevCounts, startedWeeks }) {
       // 가입일보다 앞선 기록이 있으면 그 주부터 센다(분모가 작아져 평균이 부풀지 않게)
       const from = [dayOf(m.joined_at || m.created_at), ...myCounts.map((c) => dayOf(c.week.start_date))].sort()[0];
       const count = sumOf(myCounts, 'count');
-      const weekCount = Math.max(1, startedWeeks.filter((w) => dayOf(w.end_date) >= from).length);
+      const myWeeks = startedWeeks.filter((w) => dayOf(w.end_date) >= from);
+      const weekCount = Math.max(1, myWeeks.length);
       return {
         id: m.id,
         name: m.name,
         count,
         minutes: sumOf(myDetails, 'minutes'),
         weekCount,
+        // 해 중간에 들어왔으면 처음 센 주의 달, 처음부터 있었으면 null
+        joinedMonth: myWeeks.length < startedWeeks.length ? Math.min(...myWeeks.map((w) => Number(w.month))) : null,
         weeklyAverage: count / weekCount,
         favorite: rankTypes(myDetails).sort((a, b) => b.count - a.count || b.minutes - a.minutes)[0] ?? null,
         prevCount: sumOf(mine(prevCounts), 'count'),
