@@ -1,6 +1,6 @@
 <template>
   <div v-if="hasRecords">
-    <button ref="opener" type="button" aria-haspopup="dialog" @click="open" class="w-full flex items-center gap-4 text-left rounded-3xl px-5 py-4 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 text-indigo-950 transition active:scale-[0.99] motion-reduce:transform-none outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 break-keep">
+    <button ref="opener" type="button" aria-haspopup="dialog" @click="open" class="w-full flex items-center gap-4 text-left rounded-3xl px-5 py-4 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 text-indigo-950 transition active:scale-[0.99] outline-none focus-visible:ring-4 focus-visible:ring-indigo-300 break-keep">
       <span class="shrink-0 w-11 h-11 rounded-full bg-indigo-600 text-white flex items-center justify-center"><i class="ph-fill ph-play text-xl" aria-hidden="true"></i></span>
       <span class="min-w-0">
         <span class="block text-lg font-black tracking-tight">{{ year }} 돌아보기</span>
@@ -309,7 +309,6 @@ let countFrame = 0;
 const enter = () => {
   cancelAnimationFrame(countFrame);
   progress.value = 1;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   if (card.value.key === 'cover') fireworks.play(FIREWORKS, FIREWORK_COLORS);
   else fireworks.stop();
   if (!hero.value) return;
@@ -411,18 +410,17 @@ onBeforeUnmount(() => { if (isOpen.value) release(); });
 .recap-icon { rotate: -12deg; }
 /* 나가는 카드에서 시작한 밀기는 그 카드가 사라지면 끊긴다 */
 .recap-next-leave-active, .recap-prev-leave-active { pointer-events: none; }
-@media (prefers-reduced-motion: no-preference) {
-  .recap-next-enter-active, .recap-next-leave-active, .recap-prev-enter-active, .recap-prev-leave-active { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
-  .recap-next-enter-from { transform: translateX(100%); }
-  .recap-next-leave-to { transform: translateX(-30%); }
-  .recap-prev-enter-from { transform: translateX(-100%); }
-  .recap-prev-leave-to { transform: translateX(30%); }
-  .recap-icon { animation: recap-icon 0.7s 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
-  .recap-pop { animation: recap-pop 0.45s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
-  .recap-dot { animation: recap-pop 0.25s ease-out backwards; }
-  .recap-bar { transform-origin: bottom; animation: recap-grow-y 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-  .recap-fill { transform-origin: left; animation: recap-grow-x 0.8s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-}
+/* 기기의 동작 줄이기 설정과 상관없이 늘 움직인다(운영자 결정) */
+.recap-next-enter-active, .recap-next-leave-active, .recap-prev-enter-active, .recap-prev-leave-active { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+.recap-next-enter-from { transform: translateX(100%); }
+.recap-next-leave-to { transform: translateX(-30%); }
+.recap-prev-enter-from { transform: translateX(-100%); }
+.recap-prev-leave-to { transform: translateX(30%); }
+.recap-icon { animation: recap-icon 0.7s 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.recap-pop { animation: recap-pop 0.45s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.recap-dot { animation: recap-pop 0.25s ease-out backwards; }
+.recap-bar { transform-origin: bottom; animation: recap-grow-y 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.recap-fill { transform-origin: left; animation: recap-grow-x 0.8s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 @keyframes recap-icon { from { transform: scale(0.5) rotate(40deg); } }
 @keyframes recap-pop { from { opacity: 0; transform: scale(0.6); } }
 @keyframes recap-grow-y { from { transform: scaleY(0); } }
