@@ -134,7 +134,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import YearRecap from '../components/YearRecap.vue';
 import { useStore } from '../composables/useStore';
-import { AVERAGE_MIN_COUNT, STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
+import { DEVOTED_MIN_COUNT, LONGEST_MIN_COUNT, STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
 
 const { weeks, workoutRecords, workoutLogs, sortedMembers, isLoading, me, isSuperAdmin } = useStore();
 const TOP_RANK = 5;
@@ -172,7 +172,6 @@ const rankings = computed(() => {
 });
 const typeCards = computed(() => {
   const r = report.value;
-  const averageNote = `${TREND_MIN_MEMBERS}명 이상, 모두 ${AVERAGE_MIN_COUNT}회 이상 한 종목`;
   return [
     {
       title: '🔥 올해의 트렌드', ranked: true, color: 'text-emerald-600', missing: `${r.year - 1}년 기록이 없어 비교할 수 없습니다.`,
@@ -185,11 +184,11 @@ const typeCards = computed(() => {
       rows: r.steady?.map((t) => ({ type: t.type, main: `${r.steadyMonths}개월 중 ${t.activeMonths}개월`, sub: `누적 ${t.count.toLocaleString()}회` })),
     },
     {
-      title: '😍 한번 하면 빠지는 운동', ranked: true, color: 'text-indigo-600', note: `한 사람이 한 해 동안 한 평균 횟수 (${averageNote})`,
+      title: '😍 한번 하면 빠지는 운동', ranked: true, color: 'text-indigo-600', note: `한 사람이 한 해 동안 한 평균 횟수 (${TREND_MIN_MEMBERS}명 이상, 모두 ${DEVOTED_MIN_COUNT}회 이상 한 종목)`,
       rows: r.devoted.map((t) => ({ type: t.type, main: `1인당 ${t.average.toFixed(1)}회`, sub: `${t.count}회 · ${t.members}명` })),
     },
     {
-      title: '🐢 한 번에 오래 하는 운동', ranked: true, color: 'text-indigo-600', note: `한 번 할 때 평균 시간 (${averageNote})`,
+      title: '🐢 한 번에 오래 하는 운동', ranked: true, color: 'text-indigo-600', note: `한 번 할 때 평균 시간 (${LONGEST_MIN_COUNT}회 이상 한 종목)`,
       rows: r.longest.map((t) => ({ type: t.type, main: formatMinutes(Math.round(t.average)), sub: `${t.count}회 · ${t.members}명` })),
     },
   ];

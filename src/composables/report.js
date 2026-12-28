@@ -6,8 +6,10 @@ import { UNKNOWN_TYPE, WORKOUT_TYPES } from './kakaoChat.js';
 import { isWorkoutWeek, todayIso } from './weekUtils.js';
 
 export const TREND_MIN_MEMBERS = 3;
-/** 1인당 횟수·한 번 평균 시간 순위에 넣는 종목의 최소 횟수(참여 회원은 TREND_MIN_MEMBERS 이상). */
-export const AVERAGE_MIN_COUNT = 10;
+/** 1인당 횟수 순위에 넣는 종목의 최소 횟수(참여 회원은 TREND_MIN_MEMBERS 이상). */
+export const DEVOTED_MIN_COUNT = 10;
+/** 한 번 평균 시간 순위에 넣는 종목의 최소 횟수(혼자 한 종목도 넣는다). */
+export const LONGEST_MIN_COUNT = 4;
 export const STEADY_TOP = 5;
 
 const compact = (v) => String(v ?? '').toLowerCase().replace(/\s+/g, '');
@@ -119,11 +121,8 @@ export function buildReport(data, year, today = todayIso()) {
     .sort((a, b) => b.gain - a.gain)
     .slice(0, 5);
 
-  // 한두 명이 몇 번 한 종목이 평균 순위 맨 위에 오지 않게 거른다
-  const topAverage = (averageOf) => types
-    .filter((t) => t.members >= TREND_MIN_MEMBERS && t.count >= AVERAGE_MIN_COUNT)
+  const topAverage = (list, averageOf) => list
     .map((t) => ({ ...t, average: averageOf(t) }))
-    .filter((t) => t.average > 0)
     .sort((a, b) => b.average - a.average)
     .slice(0, 5);
 
@@ -153,8 +152,8 @@ export function buildReport(data, year, today = todayIso()) {
     gaps: findGaps(counts, details),
     types,
     quarterTypes: [1, 2, 3, 4].map((q) => rankTypes(details.filter((l) => Math.ceil(Number(l.week.month) / 3) === q)).filter((t) => t.rank <= 3)),
-    devoted: topAverage((t) => t.count / t.members),
-    longest: topAverage((t) => (t.timed ? t.minutes / t.timed : 0)),
+    devoted: topAverage(types.filter((t) => t.members >= TREND_MIN_MEMBERS && t.count >= DEVOTED_MIN_COUNT), (t) => t.count / t.members),
+    longest: topAverage(types.filter((t) => t.timed >= LONGEST_MIN_COUNT), (t) => t.minutes / t.timed),
     unknownCount: details.filter((l) => !l.type).length,
     trends,
     steady,
