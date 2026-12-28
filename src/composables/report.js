@@ -162,6 +162,7 @@ function buildPeople(members, { counts, details, prevCounts, startedWeeks }) {
       const count = sumOf(myCounts, 'count');
       const myWeeks = startedWeeks.filter((w) => dayOf(w.end_date) >= from);
       const weekCount = Math.max(1, myWeeks.length);
+      const [favorite = null, ...otherTypes] = rankTypes(myDetails).sort((a, b) => b.count - a.count || b.minutes - a.minutes);
       return {
         id: m.id,
         name: m.name,
@@ -171,7 +172,8 @@ function buildPeople(members, { counts, details, prevCounts, startedWeeks }) {
         // 해 중간에 들어왔으면 처음 센 주의 달, 처음부터 있었으면 null
         joinedMonth: myWeeks.length < startedWeeks.length ? Math.min(...myWeeks.map((w) => Number(w.month))) : null,
         weeklyAverage: count / weekCount,
-        favorite: rankTypes(myDetails).sort((a, b) => b.count - a.count || b.minutes - a.minutes)[0] ?? null,
+        favorite,
+        otherTypes,
         prevCount: sumOf(mine(prevCounts), 'count'),
         missing: sumOf(findGaps(myCounts, myDetails), 'missing'),
         monthly: monthly(myCounts),

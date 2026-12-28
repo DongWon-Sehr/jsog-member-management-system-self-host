@@ -71,6 +71,12 @@
                       <p :class="LEAD">{{ period }} 제일 많이 한 운동</p>
                       <p class="recap-pop mt-3 font-black tracking-tight leading-[1.1] text-amber-300" :class="sizeOf(card.type)">{{ card.type }}</p>
                       <p class="mt-4 text-xl font-black">{{ card.count.toLocaleString() }}회 했어요</p>
+                      <template v-if="card.others.length">
+                        <p :class="SUB" class="mt-6 [@media(max-height:480px)]:mt-3">이런 운동도 했어요</p>
+                        <ul class="mt-2 flex flex-wrap gap-2">
+                          <li v-for="(t, i) in card.others" :key="t.type" class="recap-pop px-3 py-1.5 rounded-2xl bg-black/20 text-sm font-black" :style="{ animationDelay: `${250 + i * 80}ms` }">{{ t.type }} <span class="text-amber-300">{{ t.count.toLocaleString() }}회</span></li>
+                        </ul>
+                      </template>
                       <p v-if="card.missing" :class="NOTE">상세 기록이 없는 {{ card.missing }}회는 빼고 셌어요.</p>
                     </template>
 
@@ -81,7 +87,7 @@
                       <div class="mt-7 [@media(max-height:480px)]:mt-3 flex items-end gap-1.5" role="img" :aria-label="`월별 인증 횟수: ${card.monthly.map((n, i) => `${i + 1}월 ${n}회`).join(', ')}`">
                         <div v-for="(n, i) in card.monthly" :key="i" class="flex-1 min-w-0 text-center">
                           <div class="h-32 [@media(max-height:480px)]:h-16 flex items-end">
-                            <div class="recap-bar w-full rounded-t-md min-h-[3px]" :class="n === card.count ? 'bg-amber-300' : 'bg-white/30'" :style="{ height: `${(n / card.count) * 100}%`, animationDelay: `${120 + i * 40}ms` }"></div>
+                            <div class="recap-bar w-full rounded-t-md min-h-[3px]" :class="n === card.count ? 'bg-amber-300' : 'bg-white/30'" :style="{ height: `${(n / card.count) * 100}%`, animationDelay: `${i * 20}ms` }"></div>
                           </div>
                           <span class="block mt-1.5 text-xs font-black" :class="{ 'text-amber-300': n === card.count }">{{ i + 1 }}</span>
                         </div>
@@ -202,7 +208,7 @@ const NOTE = 'mt-4 text-xs font-bold leading-relaxed';
 const AWARD_ICON = 'recap-pop ph-fill inline-block text-7xl leading-none [@media(max-height:480px)]:hidden';
 const ROUND_BUTTON = 'w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-current';
 // 표지의 폭죽: [ms, 왼쪽(0~1), 위(0~1), 조각 수, 세기]
-const FIREWORKS = [[200, 0.3, 0.25, 60, 560], [500, 0.75, 0.2, 60, 560], [850, 0.5, 0.4, 70, 640], [1250, 0.2, 0.6, 50, 480], [1600, 0.8, 0.65, 50, 480], [2000, 0.5, 0.2, 80, 680]];
+const FIREWORKS = [[250, 0.3, 0.28, 55, 460], [950, 0.75, 0.22, 55, 460], [1700, 0.5, 0.4, 75, 540]];
 const FIREWORK_COLORS = ['#fcd34d', '#f9a8d4', '#7dd3fc', '#ffffff'];
 // 남색·파랑 한 계열로 두고 수상 카드만 금색. 어두운 카드의 강조는 모두 amber-300
 const LOOKS = {
@@ -303,7 +309,7 @@ const summaryRows = computed(() => {
 });
 
 // 카드가 들어올 때의 효과: 숫자 세기, 표지에서는 폭죽. 다음 카드로 넘기면 하던 것을 버리고 새로 시작한다
-const COUNT_MS = 800;
+const COUNT_MS = 1100;
 let fireworks = null;
 let countFrame = 0;
 const enter = () => {
@@ -317,7 +323,7 @@ const enter = () => {
   const count = (now) => {
     start ||= now;
     const t = Math.min(1, (now - start) / COUNT_MS);
-    progress.value = 1 - (1 - t) ** 3;
+    progress.value = (1 - Math.cos(Math.PI * t)) / 2; // 처음에 확 튀지 않고 고르게 오른다
     if (t < 1) countFrame = requestAnimationFrame(count);
   };
   countFrame = requestAnimationFrame(count);
@@ -411,16 +417,16 @@ onBeforeUnmount(() => { if (isOpen.value) release(); });
 /* 나가는 카드에서 시작한 밀기는 그 카드가 사라지면 끊긴다 */
 .recap-next-leave-active, .recap-prev-leave-active { pointer-events: none; }
 /* 기기의 동작 줄이기 설정과 상관없이 늘 움직인다(운영자 결정) */
-.recap-next-enter-active, .recap-next-leave-active, .recap-prev-enter-active, .recap-prev-leave-active { transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+.recap-next-enter-active, .recap-next-leave-active, .recap-prev-enter-active, .recap-prev-leave-active { transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1); }
 .recap-next-enter-from { transform: translateX(100%); }
 .recap-next-leave-to { transform: translateX(-30%); }
 .recap-prev-enter-from { transform: translateX(-100%); }
 .recap-prev-leave-to { transform: translateX(30%); }
-.recap-icon { animation: recap-icon 0.7s 0.1s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
-.recap-pop { animation: recap-pop 0.45s 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) backwards; }
+.recap-icon { animation: recap-icon 0.9s 0.1s cubic-bezier(0.34, 1.3, 0.64, 1) backwards; }
+.recap-pop { animation: recap-pop 0.6s 0.15s cubic-bezier(0.34, 1.3, 0.64, 1) backwards; }
 .recap-dot { animation: recap-pop 0.25s ease-out backwards; }
-.recap-bar { transform-origin: bottom; animation: recap-grow-y 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-.recap-fill { transform-origin: left; animation: recap-grow-x 0.8s 0.2s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.recap-bar { transform-origin: bottom; animation: recap-grow-y 0.85s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+.recap-fill { transform-origin: left; animation: recap-grow-x 1.1s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
 @keyframes recap-icon { from { transform: scale(0.5) rotate(40deg); } }
 @keyframes recap-pop { from { opacity: 0; transform: scale(0.6); } }
 @keyframes recap-grow-y { from { transform: scaleY(0); } }
