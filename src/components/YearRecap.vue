@@ -208,18 +208,18 @@ const SHOW = [[200, 0.3, 0.25, 60, 560], [500, 0.75, 0.2, 60, 560], [850, 0.5, 0
 const LIGHT = ['#fcd34d', '#f9a8d4', '#7dd3fc', '#ffffff'];
 const DARK = ['#312e81', '#be123c', '#0369a1', '#ffffff'];
 const CLOVER = ['🍀', '#15803d', '#ffffff'];
-// 남색에서 시작해 초록·파랑 → 장미·주황 → 금빛(수상)으로 데워졌다가 남색으로 돌아온다. 어두운 카드의 강조는 모두 amber-300
+// 남색·파랑 한 계열로 두고 수상 카드만 금색. 어두운 카드의 강조는 모두 amber-300
 const LOOKS = {
   cover: { bg: 'from-indigo-600 to-indigo-950', icon: 'ph-barbell', shots: SHOW },
-  count: { bg: 'from-emerald-800 to-teal-950', icon: 'ph-check-circle' },
-  time: { bg: 'from-sky-700 to-sky-950', icon: 'ph-timer' },
-  favorite: { bg: 'from-rose-700 to-rose-950', icon: 'ph-heart' },
-  month: { bg: 'from-orange-800 to-orange-950', icon: 'ph-fire' },
+  count: { bg: 'from-blue-700 to-indigo-950', icon: 'ph-check-circle' },
+  time: { bg: 'from-sky-800 to-blue-950', icon: 'ph-timer' },
+  favorite: { bg: 'from-indigo-700 to-slate-900', icon: 'ph-heart' },
+  month: { bg: 'from-blue-800 to-slate-900', icon: 'ph-fire' },
   quarterWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-trophy', ink: 'text-amber-950', shots: BIG, colors: DARK },
-  monthWins: { bg: 'from-yellow-200 to-amber-400', icon: 'ph-medal', ink: 'text-amber-950', shots: BIG, colors: DARK },
-  prizes: { bg: 'from-orange-200 to-rose-300', icon: 'ph-gift', ink: 'text-rose-950', shots: BIG, colors: DARK },
-  rank: { bg: 'from-violet-700 to-indigo-950', icon: 'ph-ranking' },
-  growth: { bg: 'from-violet-700 to-indigo-950', icon: 'ph-trend-up' },
+  monthWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-medal', ink: 'text-amber-950', shots: BIG, colors: DARK },
+  prizes: { bg: 'from-amber-300 to-amber-500', icon: 'ph-gift', ink: 'text-amber-950', shots: BIG, colors: DARK },
+  rank: { bg: 'from-indigo-700 to-indigo-950', icon: 'ph-ranking' },
+  growth: { bg: 'from-indigo-700 to-indigo-950', icon: 'ph-trend-up' },
   club: { bg: 'from-slate-600 to-slate-900', icon: 'ph-users-three' },
   summary: { bg: 'from-indigo-900 to-indigo-950', icon: 'ph-confetti' },
 };
