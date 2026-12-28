@@ -37,7 +37,7 @@
             </div>
           </div>
           <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-            <h4 class="font-black text-gray-800 mb-4">월별 인증 횟수</h4>
+            <h4 class="font-black text-gray-800 mb-4">📅 월별 인증 횟수</h4>
             <div class="relative h-64"><canvas ref="totalCanvas" role="img" :aria-label="`${year}년 월별 인증 횟수 막대그래프`"></canvas></div>
           </div>
         </section>
@@ -115,7 +115,7 @@
               </div>
             </div>
             <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800 mb-4">내 월별 인증 횟수</h4>
+              <h4 class="font-black text-gray-800 mb-4">📈 내 월별 인증 횟수</h4>
               <div class="relative h-56"><canvas ref="personCanvas" role="img" :aria-label="`내 ${year}년 월별 인증 횟수 막대그래프`"></canvas></div>
             </div>
             <p class="text-xs font-bold text-gray-400 leading-relaxed">
@@ -166,8 +166,8 @@ const rankings = computed(() => {
   const { people } = report.value;
   const byTime = people.filter((p) => p.time?.rank <= TOP_RANK).sort((a, b) => a.time.rank - b.time.rank);
   return [
-    { title: '운동 횟수', note: `인증 횟수 ${TOP_RANK}위까지`, rows: people.filter((p) => p.rank <= TOP_RANK).map((p) => ({ id: p.id, name: p.name, rank: p.rank, value: p.count, text: `${p.count.toLocaleString()}회` })) },
-    { title: '운동 시간', note: `상세 기록의 운동 시간 ${TOP_RANK}위까지`, rows: byTime.map((p) => ({ id: p.id, name: p.name, rank: p.time.rank, value: p.minutes, text: formatMinutes(p.minutes) })) },
+    { title: '🏆 운동 횟수', note: `인증 횟수 ${TOP_RANK}위까지`, rows: people.filter((p) => p.rank <= TOP_RANK).map((p) => ({ id: p.id, name: p.name, rank: p.rank, value: p.count, text: `${p.count.toLocaleString()}회` })) },
+    { title: '⏱️ 운동 시간', note: `상세 기록의 운동 시간 ${TOP_RANK}위까지`, rows: byTime.map((p) => ({ id: p.id, name: p.name, rank: p.time.rank, value: p.minutes, text: formatMinutes(p.minutes) })) },
   ];
 });
 const typeCards = computed(() => {
