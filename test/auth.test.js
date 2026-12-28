@@ -31,7 +31,7 @@ test('처음 로그인한 사람은 SUPER_ADMIN: 앱 화면과 RPC 사용, 내 �
   assert.equal(cb.headers.get('location'), '/');
   // / 는 대시보드 주소로, 메뉴 주소마다 앱 화면. 모르는 주소는 404
   assert.equal((await app.request('/', { headers: { cookie } })).headers.get('location'), '/dashboard');
-  for (const path of ['/dashboard', '/members', '/workouts', '/rewards', '/logs', '/admins']) {
+  for (const path of ['/dashboard', '/members', '/workouts', '/rewards', '/reports', '/logs', '/admins']) {
     const page = await app.request(path, { headers: { cookie } });
     assert.equal(page.status, 200, path);
     assert.match(await page.text(), /id="app"/);
@@ -85,6 +85,35 @@ test('뷰어: 조회만, 회원 개인정보·시스템 로그·계정 목록은
     assert.match((await rpc(app, viewer, name, ...args)).body.message, /보기 전용/, name);
   }
   assert.equal((await rpc(app, admin, 'apiGetAllMembers')).body.data[0].bank_account, '110');
+});
+
+test('테스트 모드: 슈퍼어드민이 뷰어와 똑같이 받고, 끄면 돌아온다. 뷰어가 쿠키를 보내도 달라지지 않는다', async () => {
+  const app = makeApp();
+  const admin = (await login(app, '1111')).cookie;
+  await login(app, '2222');
+  await rpc(app, admin, 'apiSetAdminStatus', '2222', 'APPROVED');
+  await rpc(app, admin, 'apiAddMember', '도윤', 'a@b.c', { bank_type: '신한', bank_account: '110' });
+  const viewer = (await login(app, '2222')).cookie;
+  const testing = `${admin}; jsog_test_mode=1`;
+
+  const { me, ...seen } = (await rpc(app, testing, 'apiLoadInitialData')).body.data;
+  assert.deepEqual(me, { nickname: '닉1111', role: 'VIEWER', testMode: true });
+  const { me: viewerMe, ...viewerSeen } = (await rpc(app, `${viewer}; jsog_test_mode=1`, 'apiLoadInitialData')).body.data;
+  assert.deepEqual(viewerMe, { nickname: '닉2222', role: 'VIEWER' });
+  assert.deepEqual(seen, viewerSeen);
+  assert.equal('bank_account' in seen.members[0], false);
+  assert.deepEqual(seen.recentLogs, []);
+  for (const path of ['/members', '/logs', '/phrases', '/admins']) assert.equal((await app.request(path, { headers: { cookie: testing } })).headers.get('location'), '/dashboard', path);
+  assert.equal((await app.request('/reports', { headers: { cookie: testing } })).status, 200);
+  for (const [name, ...args] of [['apiAddMember', 'x', '', {}], ['apiGetRecentLogs', 50], ['apiGetAdmins'], ['apiSetAdminStatus', '2222', 'REJECTED']]) {
+    assert.match((await rpc(app, testing, name, ...args)).body.message, /보기 전용/, name);
+  }
+
+  // 끄면(쿠키 없음) 바로 슈퍼어드민
+  assert.equal((await rpc(app, admin, 'apiGetAllMembers')).body.data[0].bank_account, '110');
+  assert.equal((await app.request('/admins', { headers: { cookie: admin } })).status, 200);
+  const out = await app.request('/auth/logout', { method: 'POST', headers: { origin: ORIGIN, cookie: testing } });
+  assert.ok(out.headers.getSetCookie().some((c) => c.startsWith('jsog_test_mode=; Max-Age=0')));
 });
 
 test('state 위조·카카오 오류는 로그인 화면으로', async () => {

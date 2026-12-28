@@ -1,30 +1,34 @@
 <template>
   <header class="bg-white border-b border-gray-200 sticky top-0 z-40">
     <div id="gnb-capture" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex justify-between h-16 items-center">
-        <div class="flex items-center">
+      <div class="flex justify-between h-16 items-center gap-3">
+        <div class="flex items-center min-w-0">
           <button @click="reloadApp" class="group flex-shrink-0 flex items-center gap-1 cursor-pointer" title="새로고침">
             <div class="h-10 flex items-center justify-center">
               <i class="ph-bold ph-barbell text-indigo-600 text-3xl -rotate-[15deg] transition-transform duration-300 group-hover:rotate-[15deg]"></i>
             </div>
             <span class="text-xl font-bold text-gray-900 tracking-tight">주삼오공 <span class="text-indigo-600">Admin</span></span>
           </button>
-          <nav class="hidden md:ml-8 md:flex md:space-x-4 items-center">
+          <nav class="hidden md:ml-4 xl:ml-8 md:flex xl:space-x-4 items-center min-w-0 overflow-x-auto scrollbar-hide">
             <button 
               v-for="item in navigation" 
               :key="item.name"
               @click="currentView = item.id"
-              class="px-3 py-2 rounded-md text-sm font-black transition-colors uppercase tracking-tight"
+              class="shrink-0 whitespace-nowrap px-2 xl:px-3 py-2 rounded-md text-sm font-black transition-colors uppercase tracking-tight"
               :class="currentView === item.id ? 'bg-indigo-50 text-indigo-700' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-50'"
             >
               {{ item.name }}
             </button>
           </nav>
         </div>
-        <div class="flex items-center gap-2 sm:gap-4">
-          <span class="text-xs text-gray-400 font-mono hidden sm:inline-block">v{{ appVersion }}</span>
+        <div class="flex items-center shrink-0 gap-2 sm:gap-4">
+          <span class="text-xs text-gray-400 font-mono hidden sm:inline-block md:hidden xl:inline-block">v{{ appVersion }}</span>
 
           <span v-if="me && !isSuperAdmin" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-500 text-[10px] font-black tracking-tight" title="조회만 할 수 있습니다">보기 전용</span>
+
+          <button v-if="isSuperAdmin" type="button" @click="setTestMode(true)" title="테스트 모드: 일반 뷰어에게 보이는 화면으로 봅니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-500 text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-gray-50">
+            <i class="ph-bold ph-flask"></i> 뷰어로 보기
+          </button>
 
           <form method="post" action="/auth/logout">
             <button type="submit" title="로그아웃" aria-label="로그아웃" class="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center border border-gray-200 shadow-inner hover:bg-gray-200 cursor-pointer">
@@ -54,6 +58,7 @@
 import { SUPER_ADMIN_VIEWS } from '../viewPaths.js';
 import { computed } from 'vue';
 import { useStore } from '../composables/useStore';
+import { setTestMode } from '../composables/testMode';
 
 const { currentView, me, isSuperAdmin } = useStore();
 
@@ -67,6 +72,7 @@ const ALL_NAVIGATION = [
   { name: '회원 관리', id: 'Members' },
   { name: '운동 기록', id: 'WorkoutRecords' },
   { name: '리워드 관리', id: 'Rewards' },
+  { name: '리포트', id: 'Reports' },
   { name: '시스템 로그', id: 'Logs' },
   { name: '챗봇 설정', id: 'Phrases' },
   { name: '관리자', id: 'Admins' }
