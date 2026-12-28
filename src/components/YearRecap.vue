@@ -281,14 +281,16 @@ const winText = computed(() => {
 
 const summaryPartial = computed(() => (byKey.value.count ? !!(byKey.value.time ?? byKey.value.favorite)?.missing : byKey.value.club.partial && !!byKey.value.club.topType));
 const summaryRows = computed(() => {
-  const { count, time, favorite, month, quarterWins, monthWins, rank, growth, club } = byKey.value;
-  const wins = [quarterWins && `분기 ${quarterWins.periods.length}번`, monthWins && `월간 ${monthWins.periods.length}번`].filter(Boolean).join(' · ');
+  const { count, time, favorite, month, quarterWins, monthWins, prizes, rank, growth, club } = byKey.value;
+  const wins = [monthWins && `월간 ${monthWins.periods.length}번`, quarterWins && `분기 ${quarterWins.periods.length}번`].filter(Boolean).join(' · ');
+  const products = prizes?.prizes.map((p) => p.product).filter(Boolean).join(', ');
   const rows = count ? [
     ['주 평균', `${count.weeklyAverage.toFixed(1)}회`],
     time && ['운동 시간', timeOf(time.minutes).join('')],
     favorite && ['최애 운동', `${favorite.type} ${favorite.count}회`],
     ['최고의 달', `${monthsOf(month)} ${month.count}회`],
     wins && ['1등', wins],
+    products && ['받은 상품', products],
     rank && ['순위', `${rank.of}명 중 ${rank.rank}위 · 상위 ${rank.percent}%`],
     growth && [`${prevPeriod.value}보다`, `+${growth.gain}회`],
   ] : [
