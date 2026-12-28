@@ -31,6 +31,14 @@
       Made with ♥︎ By 🐟 | © 2026 주삼오공
     </footer>
 
+    <!-- 테스트 모드 띠: sticky 라 늘 화면 아래에 보이고, 위쪽 고정 헤더들의 위치를 건드리지 않는다 -->
+    <div v-if="me?.testMode" role="status" class="sticky bottom-0 z-40 border-t border-sky-200 bg-sky-50">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex items-center justify-between gap-3 text-xs font-bold text-sky-900 break-keep">
+        <span><i class="ph-bold ph-flask"></i> 테스트 모드: 뷰어 권한으로 보는 중</span>
+        <button type="button" @click="setTestMode(false)" class="shrink-0 px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-black hover:bg-indigo-700">해제</button>
+      </div>
+    </div>
+
     <!-- Global Dialog -->
     <GlobalDialog />
   </div>
@@ -43,11 +51,13 @@ import LayoutHeader from './components/LayoutHeader.vue';
 import GlobalDialog from './components/GlobalDialog.vue';
 import { useStore } from './composables/useStore';
 import { useGas } from './composables/useGas';
+import { setTestMode } from './composables/testMode';
 
 import Dashboard from './views/DashboardView.vue';
 import Members from './views/MemberView.vue';
 import WorkoutRecords from './views/WorkoutView.vue';
 import Rewards from './views/RewardView.vue';
+import Reports from './views/ReportView.vue';
 import Logs from './views/LogView.vue';
 import Admins from './views/AdminView.vue';
 import Phrases from './views/PhraseView.vue';
@@ -64,6 +74,7 @@ const components = {
   Members,
   WorkoutRecords,
   Rewards,
+  Reports,
   Logs,
   Phrases,
   Admins

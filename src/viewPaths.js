@@ -4,6 +4,7 @@ export const VIEW_PATHS = {
   Members: '/members',
   WorkoutRecords: '/workouts',
   Rewards: '/rewards',
+  Reports: '/reports',
   Logs: '/logs',
   Phrases: '/phrases',
   Admins: '/admins',

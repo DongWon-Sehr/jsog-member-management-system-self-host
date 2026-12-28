@@ -21,6 +21,12 @@ export const isRestWeek = (week) => {
  */
 export const isWorkoutWeek = (week) => !!week && !isRestWeek(week);
 
+/** Today in the browser's local time as 'YYYY-MM-DD' */
+export const todayIso = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
 /**
  * True when the week's Monday has arrived — success-rate denominators only count
  * started weeks so an in-progress quarter isn't diluted by its future weeks
@@ -30,9 +36,7 @@ export const isWorkoutWeek = (week) => !!week && !isRestWeek(week);
 export const hasWeekStarted = (week) => {
   if (!week || !week.start_date) return false;
   const startIso = String(week.start_date).split(' ')[0].split('T')[0];
-  const now = new Date();
-  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return startIso <= todayIso;
+  return startIso <= todayIso();
 };
 
 /**

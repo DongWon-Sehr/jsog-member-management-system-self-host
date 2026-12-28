@@ -2,8 +2,9 @@
 // 세션은 서명한 쿠키 하나("<회원번호>.<만료 epoch초>.<HMAC>"). 요청마다 admins 를 다시 보므로 해제하면 바로 막힌다.
 // shortcut: 로그아웃은 이 브라우저 쿠키만 지운다. 모든 세션을 한 번에 끊어야 하면 APP_SECRET 을 바꾼다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { getApprovedUser, recordLogin } from './services/admin.js';
+import { getApprovedUser, isSuperAdmin, recordLogin } from './services/admin.js';
 import { loginHtml, sendHtml } from './pages.js';
+import { TEST_MODE_COOKIE } from '../src/composables/testMode.js';
 
 export const SESSION_COOKIE = 'jsog_session';
 const STATE_COOKIE = 'jsog_oauth_state';
@@ -43,10 +44,12 @@ export function parseCookies(header) {
 
 const cookie = (name, value, maxAge, secure) => `${name}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}`;
 
-/** 세션 쿠키의 승인된 계정 행(admins), 없으면 null. */
+/** 세션 쿠키의 승인된 계정 행(admins), 없으면 null. 테스트 모드인 슈퍼어드민은 뷰어로 돌려준다(권한을 낮추기만 하므로 쿠키에 서명이 필요 없다). */
 export async function currentUser({ env, db }, request) {
-  const id = verifySession(parseCookies(request.headers.get('cookie'))[SESSION_COOKIE], env);
-  return id ? getApprovedUser(db, id) : null;
+  const cookies = parseCookies(request.headers.get('cookie'));
+  const id = verifySession(cookies[SESSION_COOKIE], env);
+  const user = id ? await getApprovedUser(db, id) : null;
+  return cookies[TEST_MODE_COOKIE] && isSuperAdmin(user) ? { ...user, role: 'VIEWER', testMode: true } : user;
 }
 
 /** CSRF: 상태를 바꾸는 POST 는 같은 출처에서 온 것만. */
@@ -145,7 +148,7 @@ export async function handleAuth(app, request, url) {
 
   if (post && path === '/auth/logout') {
     if (!assertSameOrigin(request, env.appOrigin)) return forbidden();
-    return redirect('/login', [cookie(SESSION_COOKIE, '', 0, secure)]);
+    return redirect('/login', [cookie(SESSION_COOKIE, '', 0, secure), cookie(TEST_MODE_COOKIE, '', 0, secure)]);
   }
   return null;
 }
