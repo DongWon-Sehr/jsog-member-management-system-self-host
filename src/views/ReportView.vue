@@ -42,6 +42,25 @@
           </div>
         </section>
 
+        <!-- 연간 순위 -->
+        <section class="space-y-4">
+          <h3 class="text-lg font-black text-gray-800">연간 순위</h3>
+          <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
+            <p class="text-xs font-bold text-gray-400 mb-4">{{ year }}년 인증 횟수 {{ TOP_RANK }}위까지입니다. 횟수가 같으면 같은 순위입니다.</p>
+            <ol class="space-y-3">
+              <li v-for="p in topPeople" :key="p.id">
+                <div class="flex items-baseline justify-between gap-3 text-sm">
+                  <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-6 text-gray-400 font-black">{{ p.rank }}</span>{{ p.name }}</span>
+                  <span class="shrink-0 font-black text-indigo-600">{{ p.count.toLocaleString() }}회</span>
+                </div>
+                <div class="mt-1 ml-6 h-2 rounded-full bg-gray-100">
+                  <div class="h-2 rounded-full bg-indigo-500" :style="{ width: `${(p.count / topPeople[0].count) * 100}%` }"></div>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </section>
+
         <!-- 종목 -->
         <section class="space-y-4">
           <h3 class="text-lg font-black text-gray-800">종목</h3>
@@ -51,7 +70,7 @@
               <p class="text-xs font-bold text-gray-400 mt-1 mb-4">비슷한 이름은 한 종목으로 합쳤습니다(춤 → 댄스, 조깅 → 러닝 등).</p>
               <p v-if="report.types.length === 0" class="py-8 text-center text-gray-400 font-bold">상세 기록이 없습니다.</p>
               <ol class="space-y-3">
-                <li v-for="t in visibleTypes" :key="t.type">
+                <li v-for="t in topTypes" :key="t.type">
                   <div class="flex items-baseline justify-between gap-3 text-sm">
                     <span class="font-bold text-gray-900 min-w-0"><span class="inline-block w-6 text-gray-400 font-black">{{ t.rank }}</span>{{ t.type }}</span>
                     <span class="shrink-0 font-black text-indigo-600">{{ t.count }}회 <span class="text-xs font-bold text-gray-400">· {{ t.members }}명</span></span>
@@ -61,9 +80,6 @@
                   </div>
                 </li>
               </ol>
-              <button v-if="report.types.length > TOP_TYPES" @click="showAllTypes = !showAllTypes" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm">
-                {{ showAllTypes ? '접기' : `전체 ${report.types.length}종목 보기` }}
-              </button>
               <p v-if="report.unknownCount > 0" class="mt-4 text-xs font-bold text-gray-400">종류를 알 수 없는 기록 {{ report.unknownCount }}회는 모든 종목 순위에서 뺐습니다.</p>
             </div>
 
@@ -135,12 +151,11 @@ import { useStore } from '../composables/useStore';
 import { STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
 
 const { weeks, workoutRecords, workoutLogs, sortedMembers, isLoading, me, isSuperAdmin } = useStore();
-const TOP_TYPES = 10;
+const TOP_RANK = 5;
 
 const data = computed(() => ({ weeks: weeks.value, workoutRecords: workoutRecords.value, workoutLogs: workoutLogs.value, members: sortedMembers.value }));
 const years = computed(() => reportYears(data.value));
 const year = ref(null);
-const showAllTypes = ref(false);
 
 const report = computed(() => (years.value.includes(year.value) ? buildReport(data.value, year.value) : null));
 // 내 계정에 연결된 회원(관리자 탭에서 연결). 그 해 기록이 없으면 null
@@ -155,7 +170,8 @@ watch(years, (list) => { if (!list.includes(year.value)) year.value = list[0] ??
 
 const emptyMonths = computed(() => report.value.gaps.filter((g) => g.missing === g.count).map((g) => `${g.month}월`).join('·'));
 const partialGaps = computed(() => report.value.gaps.filter((g) => g.missing < g.count));
-const visibleTypes = computed(() => (showAllTypes.value ? report.value.types : report.value.types.slice(0, TOP_TYPES)));
+const topTypes = computed(() => report.value.types.filter((t) => t.rank <= TOP_RANK));
+const topPeople = computed(() => report.value.people.filter((p) => p.rank <= TOP_RANK));
 
 const formatMinutes = (total) => {
   const h = Math.floor(total / 60);
