@@ -1,15 +1,10 @@
 <script setup>
-import { ref, onMounted, watch, useAttrs } from "vue"
+import { ref, onMounted, watch } from "vue"
 
-const props = defineProps({
-  variant: {
-    type: String,
-    default: 'normal'
-  }
-})
+// optional: 비워 둘 수 있는 칸. 다 적기 전에는 값이 '' 이다
+const props = defineProps({ optional: Boolean })
 
 const model = defineModel()
-const attrs = useAttrs()
 const inputRef = ref(null)
 let mask
 
@@ -41,12 +36,13 @@ onMounted(() => {
       }
     },
     // 빈 값(시간 모름)은 00:00 으로 보이지 않게 마스크를 감춘다
-    lazy: !model.value
+    lazy: props.optional || !model.value
   })
 
   mask.on("accept", () => {
-    if (model.value !== mask.value) {
-      model.value = mask.value
+    const value = props.optional && !mask.masked.isComplete ? '' : mask.value
+    if (model.value !== value) {
+      model.value = value
     }
   })
 
@@ -56,6 +52,7 @@ onMounted(() => {
 })
 
 watch(() => model.value, (newVal) => {
+  if (props.optional && !newVal && document.activeElement === inputRef.value) return // 적는 중인 글자를 지우지 않는다
   if (mask && newVal !== mask.value) {
     mask.value = newVal || ""
   }
@@ -68,6 +65,10 @@ function handleInput(e) {
       inputRef.value.setSelectionRange(3, 5);
     }, 0)
   }
+}
+
+function handleBlur() {
+  if (props.optional && mask && !mask.masked.isComplete) mask.value = ""
 }
 
 function handleDblClick() {
@@ -83,20 +84,10 @@ function handleDblClick() {
 <template>
   <input
     ref="inputRef"
-    :class="[
-      'outline-none transition-all box-border text-left',
-      variant === 'responsive-mini'
-        ? 'w-full bg-gray-50 sm:bg-transparent border border-gray-200 sm:border-none text-xs sm:text-[11px] font-bold text-gray-900 p-2 sm:p-0.5 rounded-xl sm:rounded focus:ring-1 focus:ring-indigo-200'
-        : (variant === 'mini' || (attrs.class && attrs.class.includes('custom-time-input-mini')))
-          ? 'w-full bg-transparent border-none text-[11px] font-bold text-gray-900 p-0.5 rounded focus:ring-1 focus:ring-indigo-200' 
-          : 'w-full h-[38px] bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-900 focus:border-indigo-500'
-    ]"
+    inputmode="numeric"
     placeholder="HH:mm"
     @input="handleInput"
+    @blur="handleBlur"
     @dblclick="handleDblClick"
   />
 </template>
-
-<style scoped>
-/* Scoped styles are discarded by post-build.js — style via Tailwind classes in the template only */
-</style>

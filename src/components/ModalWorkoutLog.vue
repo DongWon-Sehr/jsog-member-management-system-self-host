@@ -1,277 +1,98 @@
 <template>
-  <Teleport to="body">
-    <transition name="modal-fade">
-      <div v-if="isOpen" class="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6 backdrop-blur-sm transition-all duration-300">
-        <!-- Dim Overlay -->
-        <div class="absolute inset-0 bg-gray-900/60 transition-opacity duration-300"></div>
-
-        <!-- Modal Content -->
-        <div class="relative bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden transform transition-all duration-300 scale-100 opacity-100">
-          
-          <!-- Header (Static) -->
-          <div class="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-gray-100 bg-indigo-50/30 shrink-0">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl">
-                <i class="ph-fill ph-notebook text-xl"></i>
-              </div>
-              <div>
-                <h3 class="text-xl font-bold text-gray-900">{{ memberName }} 님의 운동 기록</h3>
-                <p class="text-sm font-medium text-gray-500">
-                  {{ formatWeekLabel(weekData) }} ({{ weekData?.start_date }} ~ {{ weekData?.end_date }})
-                </p>
-              </div>
-            </div>
+  <AppModal :open="isOpen" :title="`${memberName} 님의 운동 기록`" :subtitle="`${formatWeekLabel(weekData)} (${weekData?.start_date} ~ ${weekData?.end_date})`" size="max-w-3xl" @close="close">
+    <!-- fieldset only disables inputs -->
+    <fieldset :disabled="readOnly" class="min-w-0 space-y-6">
+      <!-- Weekly Note Section -->
+      <div class="group-box list">
+        <label class="row flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-1.5"><span class="shrink-0">이번 주차 메모</span><input v-model="localWeeklyNote" type="text" placeholder="부상, 개인사정 등 이번 주차 특이사항" class="field" /></label>
+        <div class="row flex items-center justify-between gap-4">
+          <div>
+            <p>슈퍼패스 적용</p>
+            <p class="note" :class="{ '!text-red-700': superPassBlockedReason }">{{ superPassBlockedReason || (localSuperPass ? '이번 주차에 사용 처리됩니다' : '월 1회, 1회 이상 인증 시 사용 가능') }}</p>
           </div>
-
-          <!-- Main Scrollable Body (div handles scroll/flex; fieldset only disables inputs) -->
-          <div class="flex-1 min-w-0 min-h-0 overflow-y-auto bg-white">
-          <fieldset :disabled="readOnly" class="border-0 p-0 m-0 min-w-0">
-            <!-- Top Sections (Note & Add) -->
-            <div class="p-4 sm:p-6 pb-0 space-y-4 sm:space-y-6">
-              <!-- Weekly Note Section -->
-              <div class="bg-indigo-50/50 p-4 rounded-2xl border border-indigo-100">
-                <h4 class="text-sm font-bold text-indigo-700 mb-2 flex items-center gap-2">
-                  <i class="ph-bold ph-note-pencil"></i>
-                  이번 주차 메모
-                </h4>
-                <input
-                  v-model="localWeeklyNote"
-                  type="text"
-                  placeholder="부상, 개인사정 등 이번 주차 특이사항"
-                  class="w-full bg-white border border-indigo-100 rounded-xl px-4 py-2.5 text-sm outline-none focus:border-indigo-500 transition-all shadow-sm"
-                />
-
-                <div class="mt-3 pt-3 border-t border-indigo-100 flex items-center justify-between gap-3">
-                  <div class="flex flex-col justify-center min-w-0">
-                    <p class="text-sm font-bold text-indigo-700 flex items-center gap-2">
-                      <i class="ph-bold ph-sparkle"></i>
-                      슈퍼패스 적용
-                    </p>
-                    <p class="text-xs font-medium" :class="superPassBlockedReason ? 'text-red-500' : 'text-indigo-400'">
-                      {{ superPassBlockedReason || (localSuperPass ? '이번 주차에 사용 처리됩니다' : '월 1회, 1회 이상 인증 시 사용 가능') }}
-                    </p>
-                  </div>
-                  <button
-                    @click="toggleLocalSuperPass"
-                    :disabled="!!superPassBlockedReason && !localSuperPass"
-                    class="relative block h-7 w-12 flex-shrink-0 cursor-pointer rounded-full transition-colors duration-200 ease-in-out focus:outline-none ring-offset-2 focus:ring-2 ring-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed"
-                    :class="localSuperPass ? 'bg-indigo-600' : 'bg-gray-300'"
-                  >
-                    <span
-                      class="absolute top-1 pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-md ring-0 transition-all duration-200 ease-in-out"
-                      :class="localSuperPass ? 'left-6' : 'left-1'"
-                    ></span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Add New Log Form -->
-              <div v-if="!readOnly" class="bg-gray-50 p-4 rounded-2xl border border-gray-100 shadow-inner">
-                <h4 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2">
-                  <i class="ph-bold ph-plus-circle text-indigo-500"></i>
-                  새 운동 기록 추가
-                </h4>
-                <!-- 인증 종류: 일반 / 여행지 걸음수(2만보 이상, 그날의 유일한 기록) -->
-                <div class="flex gap-2 mb-3">
-                  <button v-for="k in [['normal', '일반 인증'], ['steps', '✈️ 여행지 걸음수']]" :key="k[0]" type="button" @click="newKind = k[0]"
-                    class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-all"
-                    :class="newKind === k[0] ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">{{ k[1] }}</button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-                  <div class="flex flex-col">
-                    <label class="text-xs font-bold text-gray-500 mb-1">날짜</label>
-                    <select v-model="newDate" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm font-bold text-gray-900 outline-none focus:border-indigo-500 transition-all h-[38px] cursor-pointer">
-                      <option v-for="d in weekDates" :key="d.value" :value="d.value">{{ d.label }}</option>
-                    </select>
-                  </div>
-                  <div class="flex flex-col">
-                    <label class="text-xs font-bold text-gray-500 mb-1">시간</label>
-                    <TimeInput v-model="newTime" />
-                  </div>
-                  <div v-if="newKind === 'normal'" class="flex flex-col">
-                    <label class="text-xs font-bold text-gray-500 mb-1">운동 종류</label>
-                    <input v-model="newType" type="text" placeholder="런닝, 필라테스 등" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
-                  </div>
-                  <div v-else class="flex flex-col">
-                    <label class="text-xs font-bold text-gray-500 mb-1">여행지</label>
-                    <input v-model="newPlace" type="text" placeholder="제주, 오사카 등" class="bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
-                  </div>
-                  <div class="flex items-end gap-2">
-                    <div v-if="newKind === 'normal'" class="flex flex-col flex-1">
-                      <label class="text-xs font-bold text-gray-500 mb-1">운동 시간 (분)</label>
-                      <input v-model="newDuration" type="number" min="1" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
-                    </div>
-                    <div v-else class="flex flex-col flex-1">
-                      <label class="text-xs font-bold text-gray-500 mb-1">걸음수 (2만보 이상)</label>
-                      <input v-model="newSteps" type="text" inputmode="numeric" placeholder="23,000" class="w-full bg-white border border-gray-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-indigo-500 transition-all h-[38px]">
-                    </div>
-                    <button @click="addLogLocal" class="p-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-all flex-shrink-0 shadow-sm h-[38px]">
-                      <i class="ph-bold ph-plus"></i>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Existing Logs List Section -->
-            <div class="p-4 sm:p-6 space-y-3">
-              <div class="flex items-center justify-between px-1">
-                <h4 class="text-sm font-bold text-gray-700 flex items-center gap-2">
-                  <i class="ph-bold ph-list-dashes text-gray-400"></i>
-                  운동 로그 ({{ localLogs.length }})
-                </h4>
-                <p v-if="hasDuplicates" class="text-[10px] font-black text-red-500 animate-pulse flex items-center gap-1">
-                  <i class="ph-bold ph-warning-circle"></i>
-                  중복 데이터 존재
-                </p>
-              </div>
-
-              <!-- List Body -->
-              <div class="bg-gray-50/50 rounded-2xl border border-gray-100 shadow-inner overflow-visible">
-                <!-- Table Header (Sticky) -->
-                <div class="hidden sm:block sticky top-0 z-30 bg-gray-50/95 backdrop-blur-sm px-4 py-3 border-b border-gray-100 rounded-t-2xl">
-                  <div class="grid grid-cols-12 gap-2 px-4 py-2 bg-gray-100 rounded-lg text-[10px] font-black text-gray-400 uppercase tracking-widest shadow-sm border border-gray-200">
-                    <div class="col-span-2">날짜</div>
-                    <div class="col-span-3 text-center">시간</div>
-                    <div class="col-span-3">운동 종류</div>
-                    <div class="col-span-4 text-center">운동 시간 (분)</div>
-                  </div>
-                </div>
-
-                <!-- List Content -->
-                <div class="px-4 pb-4 space-y-2 pt-3">
-                  <div v-if="localLogs.length === 0" class="py-12 flex flex-col items-center justify-center text-center">
-                    <i class="ph-fill ph-empty text-gray-200 text-4xl mb-2"></i>
-                    <p class="text-sm font-bold text-gray-400">기록이 없습니다.</p>
-                  </div>
-
-                  <div v-else v-for="log in localLogs" :key="log.id" 
-                    class="flex flex-col gap-3 p-4 bg-white rounded-2xl border-2 shadow-sm relative transition-all hover:border-indigo-200 sm:grid sm:grid-cols-12 sm:gap-2 sm:px-4 sm:py-1.5 sm:items-center sm:rounded-xl group"
-                    :class="[
-                      duplicateIds.has(log.id) ? 'border-red-400 bg-red-50/30' : 'border-gray-50',
-                      { 'animate-highlight': recentlyAddedIds.includes(log.id) }
-                    ]"
-                  >
-                    <!-- Badges -->
-                    <div class="absolute left-2 top-2 sm:left-0.5 sm:top-0.5 z-10 flex gap-0.5">
-                      <span v-if="duplicateIds.has(log.id)" class="flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[8px] font-black text-white shadow-sm ring-1 ring-white" title="중복 데이터">!</span>
-                      <span v-if="log.isNew || log.isModified" 
-                        class="flex h-4 w-4 items-center justify-center rounded-full text-[8px] font-black text-white shadow-sm ring-1 ring-white"
-                        :class="log.isNew ? 'bg-red-500' : 'bg-orange-500'"
-                      >
-                        {{ log.isNew ? 'N' : 'M' }}
-                      </span>
-                    </div>
-
-                    <!-- Inline Editable Fields -->
-                    <!-- Date & Time Group -->
-                    <div class="grid grid-cols-2 gap-2 sm:contents">
-                      <!-- Date Input -->
-                      <div class="col-span-1 sm:col-span-2 flex flex-col sm:block">
-                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">날짜</label>
-                        <select
-                          v-model="log.local_date"
-                          @change="updateLogTimestamp(log)"
-                          class="w-full bg-gray-50 border border-gray-200 text-xs font-bold text-gray-900 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all cursor-pointer sm:bg-transparent sm:border-none sm:text-[11px] sm:rounded sm:p-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200"
-                        >
-                          <option v-for="d in weekDates" :key="d.value" :value="d.value">{{ d.label }}</option>
-                        </select>
-                      </div>
-
-                      <!-- Time Input -->
-                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
-                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">시간</label>
-                        <TimeInput 
-                          v-model="log.local_time"
-                          @update:model-value="updateLogTimestamp(log)"
-                          variant="responsive-mini"
-                        />
-                      </div>
-                    </div>
-
-                    <!-- 여행지 걸음수 기록: 종류·운동시간 대신 여행지·걸음수 -->
-                    <div v-if="log.steps != null" class="grid grid-cols-2 gap-2 sm:contents">
-                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
-                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">✈️ 여행지</label>
-                        <input type="text" v-model="log.place" @change="markAsModified(log)" placeholder="✈️ 여행지" class="w-full bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all sm:bg-transparent sm:border-none sm:text-[11px] sm:rounded sm:p-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200 truncate " />
-                      </div>
-                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
-                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">걸음수</label>
-                        <input type="text" inputmode="numeric" v-model="log.steps" @change="markAsModified(log)" placeholder="걸음수" class="w-full bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all sm:bg-transparent sm:border-none sm:text-[11px] sm:rounded sm:p-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200 truncate " />
-                      </div>
-                    </div>
-
-                    <!-- Type & Duration Group -->
-                    <div v-else class="grid grid-cols-2 gap-2 sm:contents">
-                      <!-- Workout Type -->
-                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
-                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">운동 종류</label>
-                        <input 
-                          type="text" 
-                          v-model="log.workout_type"
-                          @change="markAsModified(log)"
-                          placeholder="종류"
-                          class="w-full bg-gray-50 border border-gray-200 text-xs font-bold text-gray-700 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all sm:bg-transparent sm:border-none sm:text-[11px] sm:rounded sm:p-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200 truncate "
-                        />
-                      </div>
-
-                      <!-- Duration -->
-                      <div class="col-span-1 sm:col-span-3 flex flex-col sm:block">
-                        <label class="text-[10px] font-bold text-gray-400 sm:hidden">운동 시간 (분)</label>
-                        <input 
-                          type="number" 
-                          v-model="log.duration_minutes"
-                          @change="markAsModified(log)"
-                          class="w-full bg-gray-50 border border-gray-200 text-xs font-black text-gray-500 rounded-xl p-2 outline-none focus:border-indigo-500 transition-all sm:bg-transparent sm:border-none sm:text-[11px] sm:text-center sm:rounded sm:py-0.5 sm:focus:ring-1 sm:focus:ring-indigo-200"
-                        />
-                      </div>
-                    </div>
-
-                    <!-- Delete Button -->
-                    <div class="absolute right-2 top-2 sm:relative sm:right-auto sm:top-auto sm:col-span-1 sm:text-right flex justify-end">
-                      <button v-if="!readOnly" @click="deleteLogLocal(log.id)" class="p-2 sm:p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl sm:rounded-lg opacity-100 sm:opacity-0 group-hover:opacity-100 transition-all">
-                        <i class="ph-bold ph-trash text-base sm:text-sm"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </fieldset>
-          </div>
-
-          <!-- Footer (Static) -->
-          <div class="px-4 sm:px-6 py-3.5 sm:py-4 bg-gray-50 border-t border-gray-100 flex justify-end gap-3 shrink-0">
-            <button @click="close" class="px-6 py-2.5 bg-white border border-gray-200 text-gray-600 rounded-xl font-bold shadow-sm hover:bg-gray-50 transition-all disabled:opacity-50 text-sm">
-              닫기
-            </button>
-            <button v-if="!readOnly" @click="saveBatch" :disabled="isProcessing || !hasChanges || hasDuplicates" class="px-8 py-2.5 bg-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-all disabled:opacity-50 text-sm">
-              저장하기
-            </button>
-          </div>
-
+          <button type="button" role="switch" :aria-checked="localSuperPass" aria-label="슈퍼패스 적용" @click="toggleLocalSuperPass" :disabled="!!superPassBlockedReason && !localSuperPass" class="switch disabled:opacity-40"></button>
         </div>
       </div>
-    </transition>
-  </Teleport>
+
+      <!-- Add New Log Form -->
+      <section v-if="!readOnly">
+        <h4 class="box-title px-1 pb-2">새 운동 기록 추가</h4>
+        <div class="group-box p-4 sm:p-5">
+          <!-- 인증 종류: 일반 / 여행지 걸음수(2만보 이상, 그날의 유일한 기록) -->
+          <SegmentedControl v-model="newKind" :options="[['normal', '일반 인증'], ['steps', '✈️ 여행지 걸음수']]" aria-label="인증 종류" class="mb-3" />
+          <div class="grid grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] gap-3 items-end">
+            <div class="min-w-0"><span class="field-label">날짜</span><AppSelect v-model="newDate" :options="weekDates" aria-label="날짜" class="field" /></div>
+            <label class="block min-w-0"><span class="field-label">시간</span><TimeInput v-model="newTime" class="field" /></label>
+            <template v-if="newKind === 'normal'">
+              <label class="block min-w-0"><span class="field-label">운동 종류</span><input v-model="newType" type="text" placeholder="런닝, 필라테스 등" class="field" /></label>
+              <label class="block min-w-0"><span class="field-label">운동 시간 (분)</span><input v-model="newDuration" type="number" min="1" class="field" /></label>
+            </template>
+            <template v-else>
+              <label class="block min-w-0"><span class="field-label">여행지</span><input v-model="newPlace" type="text" placeholder="제주, 오사카 등" class="field" /></label>
+              <label class="block min-w-0"><span class="field-label">걸음수 (2만보 이상)</span><input v-model="newSteps" type="text" inputmode="numeric" placeholder="23,000" class="field" /></label>
+            </template>
+            <button type="button" @click="addLogLocal" class="btn btn-tint col-span-2 lg:col-span-1 lg:!min-h-[38px]" title="기록 추가"><i class="ph-bold ph-plus" aria-hidden="true"></i>추가</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Existing Logs List Section -->
+      <section>
+        <div class="flex items-baseline justify-between px-1 pb-2">
+          <h4 class="box-title">운동 로그 ({{ localLogs.length }})</h4>
+          <p v-if="hasDuplicates" class="text-[13px] font-bold text-red-700">중복 데이터 존재</p>
+        </div>
+        <div v-if="localLogs.length" class="cols hidden sm:grid grid-cols-[1.2fr_0.8fr_1.4fr_1fr_4rem] gap-2 pb-2">
+          <div>날짜</div><div>시간</div><div>운동 종류</div><div>운동 시간 (분)</div>
+        </div>
+        <div class="group-box list">
+          <p v-if="localLogs.length === 0" class="py-12 text-center note">기록이 없습니다.</p>
+          <div v-for="log in localLogs" :key="log.id" class="row !px-4 sm:!px-5 sm:!py-2 grid grid-cols-[1.6fr_1fr_2.5rem] sm:grid-cols-[1.2fr_0.8fr_1.4fr_1fr_4rem] gap-2 items-end sm:items-center" :class="{ 'bg-red-50': duplicateIds.has(log.id), 'animate-highlight': recentlyAddedIds.includes(log.id) }">
+            <div class="min-w-0"><span class="field-label !pb-1 sm:sr-only">날짜</span><AppSelect v-model="log.local_date" @change="updateLogTimestamp(log)" :options="weekDates" aria-label="날짜" class="field field-sm" /></div>
+            <label class="block min-w-0"><span class="field-label !pb-1 sm:sr-only">시간</span><TimeInput v-model="log.local_time" @update:model-value="updateLogTimestamp(log)" class="field field-sm" /></label>
+            <!-- 여행지 걸음수 기록: 종류·운동시간 대신 여행지·걸음수 -->
+            <template v-if="log.steps != null">
+              <label class="block min-w-0"><span class="field-label !pb-1 sm:sr-only">✈️ 여행지</span><input type="text" v-model="log.place" @change="markAsModified(log)" placeholder="✈️ 여행지" class="field field-sm" /></label>
+              <label class="block min-w-0"><span class="field-label !pb-1 sm:sr-only">걸음수</span><input type="text" inputmode="numeric" v-model="log.steps" @change="markAsModified(log)" placeholder="걸음수" class="field field-sm" /></label>
+            </template>
+            <template v-else>
+              <label class="block min-w-0"><span class="field-label !pb-1 sm:sr-only">운동 종류</span><input type="text" v-model="log.workout_type" @change="markAsModified(log)" placeholder="종류" class="field field-sm" /></label>
+              <label class="block min-w-0"><span class="field-label !pb-1 sm:sr-only">운동 시간 (분)</span><input type="number" v-model="log.duration_minutes" @change="markAsModified(log)" class="field field-sm" /></label>
+            </template>
+            <div class="col-start-3 row-start-1 row-span-2 sm:col-auto sm:row-auto self-stretch flex flex-col-reverse sm:flex-row items-center justify-between sm:justify-end gap-1">
+              <span class="flex flex-col sm:flex-row gap-1">
+                <span v-if="duplicateIds.has(log.id)" class="mark bg-red-600" title="중복 데이터">!</span>
+                <span v-if="log.isNew || log.isModified" class="mark" :class="log.isNew ? 'bg-indigo-600' : 'bg-orange-600'" :title="log.isNew ? '새 기록' : '고친 기록'">{{ log.isNew ? 'N' : 'M' }}</span>
+              </span>
+              <button v-if="!readOnly" type="button" @click="deleteLogLocal(log.id)" class="tbtn sm:!w-7 sm:!h-8" title="기록 삭제" aria-label="기록 삭제"><i class="ph ph-trash" aria-hidden="true"></i></button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </fieldset>
+
+    <template #footer>
+      <button type="button" @click="close" class="btn btn-gray grow">닫기</button>
+      <button v-if="!readOnly" type="button" @click="saveBatch" :disabled="isProcessing || !hasChanges || hasDuplicates" class="btn btn-primary grow">저장하기</button>
+    </template>
+  </AppModal>
 </template>
 
 <script setup>
-import { toRef } from 'vue';
-import { useScrollLock } from '../composables/useScrollLock';
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useStore } from '../composables/useStore';
 import { useDialog } from '../composables/useDialog';
 import { formatWeekLabel } from '../composables/weekUtils';
 import TimeInput from './TimeInput.vue';
+import AppModal from './ui/AppModal.vue';
+import AppSelect from './ui/AppSelect.vue';
+import SegmentedControl from './ui/SegmentedControl.vue';
 
 const props = defineProps({
   isOpen: Boolean,
   memberId: String,
   weekData: Object
 });
-
-useScrollLock(toRef(props, 'isOpen'));
 
 const emit = defineEmits(['close']);
 
@@ -358,12 +179,7 @@ const duplicateIds = computed(() => {
 
 const hasDuplicates = computed(() => duplicateIds.value.size > 0);
 
-const handleEsc = (e) => {
-  if (e.key === 'Escape' && props.isOpen) close();
-};
 
-onMounted(() => window.addEventListener('keydown', handleEsc));
-onUnmounted(() => window.removeEventListener('keydown', handleEsc));
 
 // Accepts 'YYYY-MM-DD HH:mm:ss' strings or Date objects
 const parseToLocalParts = (input) => {
@@ -675,11 +491,5 @@ const saveBatch = () => {
 </script>
 
 <style scoped>
-.modal-fade-enter-active, .modal-fade-leave-active {
-  transition: all 0.3s ease;
-}
-.modal-fade-enter-from, .modal-leave-to {
-  opacity: 0;
-  transform: scale(0.95);
-}
+.mark { width: 18px; height: 18px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 1; font-weight: 700; color: #fff; }
 </style>

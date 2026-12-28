@@ -1,226 +1,99 @@
 <template>
-  <div id="dashboard-page" class="space-y-0 pb-6">
-    <!-- 연말연초에만. 이미지 복사에는 넣지 않는다 -->
-    <YearRecap v-if="recapYear && !isCapturing" :year="recapYear" class="pb-4" />
-
-    <!-- Unified Header Section -->
-    <div class="sticky top-28 md:top-16 z-30 bg-white">
-      <div class="px-6 py-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-            <i class="ph-bold ph-chart-pie-slice text-xl"></i>
-          </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">대시보드</h2>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
-          <!-- Year/Week Selectors -->
-          <div v-if="validWeeks.length > 0" class="flex items-center gap-1.5">
-            <div class="flex items-center gap-1 bg-white border-2 border-indigo-100 rounded-xl p-1 shadow-sm transition-all focus-within:border-indigo-500">
-              <button @click="prevWeek" class="p-1 text-indigo-400 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors" :disabled="isRefreshing">
-                <i class="ph-bold ph-caret-left"></i>
-              </button>
-              <select v-model="selectedWeekId" class="bg-transparent text-indigo-700 font-bold outline-none cursor-pointer text-center appearance-none px-2 min-w-[120px]">
-                <option v-for="w in validWeeks" :key="w.id" :value="w.id">
-                  {{ w.year }}년 {{ w.month }}월 {{ isRestWeek(w) ? '휴식주간' : w.week_number + '주차' }}
-                </option>
-              </select>
-              <button @click="nextWeek" class="p-1 text-indigo-400 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors" :disabled="isRefreshing">
-                <i class="ph-bold ph-caret-right"></i>
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <button @click="takeScreenshot" :disabled="isRefreshing" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95" title="이미지 복사">
-              <i class="ph-bold ph-camera text-gray-500 text-xl"></i>
-            </button>
-            <button @click="fullReload" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95" title="새로고침">
-              <i class="ph-bold ph-arrows-clockwise text-gray-500 text-xl" :class="{ 'animate-spin': isRefreshing }"></i>
-            </button>
-          </div>
-        </div>
+  <div id="dashboard-page" class="page">
+    <PageHeader title="대시보드">
+      <div v-if="validWeeks.length > 0" class="stepper glass-capsule">
+        <button type="button" @click="prevWeek" class="tbtn" title="이전 주차" aria-label="이전 주차" :disabled="isRefreshing"><i class="ph-bold ph-caret-left" aria-hidden="true"></i></button>
+        <AppSelect v-model="selectedWeekId" :options="weekOptions" aria-label="주차" class="min-w-[8.5rem]" />
+        <button type="button" @click="nextWeek" class="tbtn" title="다음 주차" aria-label="다음 주차" :disabled="isRefreshing"><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
       </div>
-    </div>
+      <div class="tools glass-capsule">
+        <button type="button" @click="takeScreenshot" :disabled="isRefreshing" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph ph-camera" aria-hidden="true"></i></button>
+        <button type="button" @click="fullReload" class="tbtn" title="새로고침" aria-label="새로고침"><i class="ph ph-arrows-clockwise" :class="{ 'animate-spin': isRefreshing }" aria-hidden="true"></i></button>
+      </div>
+    </PageHeader>
 
-    <!-- Main Content Area (Captured Area): everything inside #capture-area is included in the screenshot export -->
-    <div id="capture-area" class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl p-6 space-y-6 min-h-[400px]">
+    <div class="space-y-4">
+      <!-- 연말연초에만. 이미지 복사에는 넣지 않는다 -->
+      <YearRecap v-if="recapYear && !isCapturing" :year="recapYear" />
+
       <!-- Summary Stats -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <!-- Activity Member Card -->
-        <div 
-          @click="currentView = 'Members'"
-          class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 cursor-pointer hover:border-indigo-200 hover:shadow-md transition-all active:scale-95 group"
-        >
-          <div class="p-4 rounded-xl bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-all shadow-inner">
-            <i class="ph-bold ph-users text-3xl"></i>
-          </div>
-          <div>
-            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">활동 회원</p>
-            <p class="text-2xl font-black text-gray-900">{{ dashboardSummary.activeMemberCount }}명</p>
-          </div>
-        </div>
-
-        <!-- Selected Week Workout Card -->
-        <div 
-          @click="goToWorkoutRecords"
-          class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 cursor-pointer hover:border-emerald-200 hover:shadow-md transition-all active:scale-95 group"
-        >
-          <div class="p-4 rounded-xl bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-all shadow-inner">
-            <i class="ph-bold ph-play-circle text-3xl"></i>
-          </div>
-          <div>
-            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">{{ selectedWeekLabel }} 인증</p>
-            <p class="text-2xl font-black text-gray-900">{{ selectedWeekWorkoutCount }}회</p>
-          </div>
-        </div>
-
-        <!-- Total Rewards Card -->
-        <div
-          @click="currentView = 'Rewards'"
-          class="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-4 cursor-pointer hover:border-amber-200 hover:shadow-md transition-all active:scale-95 group"
-        >
-          <div class="p-4 rounded-xl bg-amber-50 text-amber-600 group-hover:bg-amber-500 group-hover:text-white transition-all shadow-inner">
-            <i class="ph-bold ph-gift text-3xl"></i>
-          </div>
-          <div>
-            <p class="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">누적 리워드</p>
-            <p class="text-2xl font-black text-gray-900">{{ (dashboardSummary.totalPrizeAmount || 0).toLocaleString() }}원</p>
+      <div class="grid grid-cols-1 md:grid-cols-3 group-box list stats">
+        <div v-for="s in stats" :key="s.label" @click="currentView = s.view" class="row-tap p-5 flex items-center gap-4">
+          <span class="app-icon" :class="s.color" aria-hidden="true"><i class="ph-fill" :class="s.icon"></i></span>
+          <div class="min-w-0">
+            <p class="note">{{ s.label }}</p>
+            <p class="stat-value">{{ s.value }}</p>
           </div>
         </div>
       </div>
 
       <!-- Rankings Section -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <!-- Selected Week Ranking -->
-        <div class="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm flex flex-col">
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-lg font-black text-gray-800 flex items-center gap-2">
-              <i class="ph-bold ph-medal text-amber-500"></i>
-              {{ selectedWeekLabel }} 랭킹
-            </h3>
-          </div>
-          
-          <div class="space-y-3">
-            <div v-if="weeklyRanking.length === 0" class="py-12 text-center text-gray-400 font-bold">
-              해당 주차 인증 데이터가 없습니다.
-            </div>
-            <div v-for="item in visibleWeeklyRanking" :key="item.memberId" class="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100 group hover:border-indigo-200 transition-all gap-2">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="group-box pad flex flex-col">
+          <h2 class="box-title flex items-center gap-2 mb-2"><i class="ph-fill ph-medal text-xl leading-none text-amber-500" aria-hidden="true"></i>{{ selectedWeekLabel }} 랭킹</h2>
+          <p v-if="weeklyRanking.length === 0" class="py-12 text-center note">해당 주차 인증 데이터가 없습니다.</p>
+          <ol class="list list-plain">
+            <li v-for="item in visibleWeeklyRanking" :key="item.memberId" class="py-2.5 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0 flex-wrap">
-                <div class="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-full font-black text-sm shadow-sm" :class="getRankClass(item.rank - 1)">
-                  {{ item.rank }}
-                </div>
-                <span class="font-bold text-gray-900">{{ item.name }}</span>
-                <span v-if="item.superPass" class="inline-block px-2 leading-[18px] rounded-lg bg-violet-100 text-violet-600 text-[10px] font-black border border-violet-200 uppercase tracking-tight whitespace-nowrap">
-                  <i class="ph-fill ph-sparkle align-middle mr-0.5"></i><span class="align-middle">슈퍼패스</span>
-                </span>
+                <span class="w-7 h-7 shrink-0 flex items-center justify-center rounded-full font-bold text-[13px]" :class="getRankClass(item.rank - 1)">{{ item.rank }}</span>
+                <span class="font-medium text-[15px]">{{ item.name }}</span>
+                <span v-if="item.superPass" class="badge badge-violet"><i class="ph-fill ph-sparkle" aria-hidden="true"></i>슈퍼패스</span>
               </div>
-              <div class="flex items-center gap-2">
-                <span class="text-lg font-black text-indigo-600">{{ item.count }}</span>
-                <span class="text-xs font-bold text-gray-400 uppercase">회</span>
-              </div>
-            </div>
-          </div>
-          
-          <button v-if="weeklyRanking.length > 3 && !isCapturing" @click="showAllWeeklyRanking = !showAllWeeklyRanking" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm flex items-center justify-center gap-2">
-            <span>{{ showAllWeeklyRanking ? '전체 랭킹 접기' : '전체 랭킹 더보기' }}</span>
-            <i class="ph-bold" :class="showAllWeeklyRanking ? 'ph-caret-up' : 'ph-caret-down'"></i>
+              <span class="shrink-0 note whitespace-nowrap"><b class="text-[17px] text-gray-900">{{ item.count }}</b>회</span>
+            </li>
+          </ol>
+          <button v-if="weeklyRanking.length > 3 && !isCapturing" type="button" @click="showAllWeeklyRanking = !showAllWeeklyRanking" class="btn mt-2 -mb-2 self-center text-[color:var(--accent)]">
+            {{ showAllWeeklyRanking ? '전체 랭킹 접기' : '전체 랭킹 더보기' }}<i class="ph-bold !text-xs" :class="showAllWeeklyRanking ? 'ph-caret-up' : 'ph-caret-down'" aria-hidden="true"></i>
           </button>
         </div>
-
-        <!-- Selected Quarter Ranking -->
-        <div class="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm flex flex-col">
-          <div class="flex items-center justify-between mb-6">
-            <h3 class="text-lg font-black text-gray-800 flex items-center gap-2">
-              <i class="ph-bold ph-trophy text-indigo-500"></i>
-              {{ selectedQuarterLabel }} 누적 랭킹
-            </h3>
-          </div>
-
-          <div class="space-y-3">
-            <div v-if="quarterlyRanking.length === 0" class="py-12 text-center text-gray-400 font-bold">
-              해당 분기 누적 데이터가 없습니다.
-            </div>
-            <div v-for="item in visibleQuarterlyRanking" :key="item.memberId" class="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100 group hover:border-indigo-200 transition-all gap-2">
+        <div class="group-box pad flex flex-col">
+          <h2 class="box-title flex items-center gap-2 mb-2"><i class="ph-fill ph-trophy text-xl leading-none text-indigo-500" aria-hidden="true"></i>{{ selectedQuarterLabel }} 누적 랭킹</h2>
+          <p v-if="quarterlyRanking.length === 0" class="py-12 text-center note">해당 분기 누적 데이터가 없습니다.</p>
+          <ol class="list list-plain">
+            <li v-for="item in visibleQuarterlyRanking" :key="item.memberId" class="py-2.5 flex items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0 flex-wrap">
-                <div class="w-8 h-8 flex-shrink-0 flex items-center justify-center rounded-full font-black text-sm shadow-sm" :class="getRankClass(item.rank - 1)">
-                  {{ item.rank }}
-                </div>
-                <span class="font-bold text-gray-900">{{ item.name }}</span>
-                <span v-for="mth in item.superPassMonths" :key="mth" class="inline-block px-2 leading-[18px] rounded-lg bg-violet-100 text-violet-600 text-[10px] font-black border border-violet-200 tracking-tight whitespace-nowrap">
-                  <i class="ph-fill ph-sparkle align-middle mr-0.5"></i><span class="align-middle">{{ mth }}월</span>
-                </span>
+                <span class="w-7 h-7 shrink-0 flex items-center justify-center rounded-full font-bold text-[13px]" :class="getRankClass(item.rank - 1)">{{ item.rank }}</span>
+                <span class="font-medium text-[15px]">{{ item.name }}</span>
+                <span v-for="mth in item.superPassMonths" :key="mth" class="badge badge-violet"><i class="ph-fill ph-sparkle" aria-hidden="true"></i>{{ mth }}월</span>
               </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <span class="text-lg font-black text-indigo-600">{{ item.count }}</span>
-                <span class="text-xs font-bold text-gray-400 uppercase whitespace-nowrap">회 누적</span>
-              </div>
-            </div>
-          </div>
-          
-          <button v-if="quarterlyRanking.length > 3 && !isCapturing" @click="showAllQuarterlyRanking = !showAllQuarterlyRanking" class="mt-4 w-full py-2.5 bg-gray-50 hover:bg-gray-100 text-gray-500 font-bold rounded-xl transition-colors border border-gray-200 text-sm flex items-center justify-center gap-2">
-            <span>{{ showAllQuarterlyRanking ? '전체 랭킹 접기' : '전체 랭킹 더보기' }}</span>
-            <i class="ph-bold" :class="showAllQuarterlyRanking ? 'ph-caret-up' : 'ph-caret-down'"></i>
+              <span class="shrink-0 note whitespace-nowrap"><b class="text-[17px] text-gray-900">{{ item.count }}</b>회 누적</span>
+            </li>
+          </ol>
+          <button v-if="quarterlyRanking.length > 3 && !isCapturing" type="button" @click="showAllQuarterlyRanking = !showAllQuarterlyRanking" class="btn mt-2 -mb-2 self-center text-[color:var(--accent)]">
+            {{ showAllQuarterlyRanking ? '전체 랭킹 접기' : '전체 랭킹 더보기' }}<i class="ph-bold !text-xs" :class="showAllQuarterlyRanking ? 'ph-caret-up' : 'ph-caret-down'" aria-hidden="true"></i>
           </button>
         </div>
       </div>
+
       <!-- Charts Section -->
-      <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
         <!-- Cumulative Quarterly Performance -->
-        <div class="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm min-h-[450px] flex flex-col xl:col-span-2">
-          <div class="flex items-center justify-between gap-2 mb-6">
-            <h3 class="text-lg font-black text-gray-800 flex items-center gap-2 break-keep">
-              <i class="ph-bold ph-chart-line-up text-indigo-500"></i>
-              {{ selectedQuarterLabel }} 멤버별 누적 성적
-            </h3>
-            <button
-              v-if="hasPerfData"
-              @click="toggleAllSeries"
-              class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-100 bg-white text-indigo-600 text-xs font-black hover:bg-indigo-50 transition-all active:scale-95 shadow-sm"
-            >
-              <i class="ph-bold" :class="seriesAllVisible ? 'ph-eye-slash' : 'ph-eye'"></i>
-              {{ seriesAllVisible ? '전체 해제' : '전체 선택' }}
+        <div class="group-box pad min-h-[450px] flex flex-col lg:col-span-2">
+          <div class="flex items-center justify-between gap-2 mb-4">
+            <h2 class="box-title break-keep">{{ selectedQuarterLabel }} 멤버별 누적 성적</h2>
+            <button v-if="hasPerfData" type="button" @click="toggleAllSeries" class="btn btn-gray no-capture">
+              <i class="ph" :class="seriesAllVisible ? 'ph-eye-slash' : 'ph-eye'" aria-hidden="true"></i>{{ seriesAllVisible ? '전체 해제' : '전체 선택' }}
             </button>
           </div>
-          
           <div class="flex-1 relative min-h-[350px]">
             <canvas ref="perfChartCanvas"></canvas>
-            
             <!-- Empty State for Chart -->
-            <div v-if="!hasPerfData" class="absolute inset-0 flex flex-col items-center justify-center text-center bg-white/80 backdrop-blur-[1px]">
-              <div class="bg-gray-50 p-4 rounded-full mb-4">
-                <i class="ph-bold ph-chart-line-up text-gray-300 text-4xl"></i>
-              </div>
-              <p class="text-gray-400 font-bold">선택한 기간의 활동 데이터가 없습니다.</p>
-            </div>
+            <div v-if="!hasPerfData" class="absolute inset-0 empty bg-white"><i class="ph ph-chart-line-up" aria-hidden="true"></i>선택한 기간의 활동 데이터가 없습니다.</div>
           </div>
         </div>
 
         <!-- Workout Type Distribution -->
-        <div class="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm min-h-[450px] flex flex-col">
-          <h3 class="text-lg font-black text-gray-800 mb-6 flex items-center gap-2">
-            <i class="ph-bold ph-chart-pie text-indigo-500"></i>
-            {{ selectedQuarterLabel }} 운동 종류
-          </h3>
-          
-          <div class="flex-1 relative min-h-[300px]">
-            <canvas ref="typeChartCanvas"></canvas>
-          </div>
+        <div class="group-box pad min-h-[400px] flex flex-col lg:col-span-2 xl:col-span-1">
+          <h2 class="box-title mb-4">{{ selectedQuarterLabel }} 운동 종류</h2>
+          <div class="flex-1 relative min-h-[300px]"><canvas ref="typeChartCanvas"></canvas></div>
         </div>
 
         <!-- Day of Week Distribution -->
-        <div class="bg-white p-8 rounded-3xl border border-gray-100 shadow-sm min-h-[450px] flex flex-col xl:col-span-3">
-          <h3 class="text-lg font-black text-gray-800 mb-6 flex items-center gap-2 break-keep">
-            <i class="ph-bold ph-calendar-check text-indigo-500"></i>
-            {{ selectedQuarterLabel }} 요일별 운동 집중도
-          </h3>
-          
-          <div class="flex-1 relative min-h-[350px]">
-            <canvas ref="dayChartCanvas"></canvas>
-          </div>
+        <div class="group-box pad min-h-[400px] flex flex-col lg:col-span-2 xl:col-span-3">
+          <h2 class="box-title mb-4 break-keep">{{ selectedQuarterLabel }} 요일별 운동 집중도</h2>
+          <div class="flex-1 relative min-h-[320px]"><canvas ref="dayChartCanvas"></canvas></div>
         </div>
       </div>
-
     </div>
   </div>
 </template>
@@ -228,6 +101,8 @@
 <script setup>
 import { ref, onMounted, computed, watch, nextTick } from 'vue';
 import YearRecap from '../components/YearRecap.vue';
+import AppSelect from '../components/ui/AppSelect.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
 import { useStore } from '../composables/useStore';
 import { recapSeasonYear } from '../composables/recap';
 import { isRestWeek, todayIso } from '../composables/weekUtils';
@@ -271,6 +146,8 @@ const selectedQuarterLabel = computed(() => {
   const quarter = Math.ceil(Number(w.month) / 3);
   return `${w.year} Q${quarter} 분기`;
 });
+
+const weekOptions = computed(() => validWeeks.value.map(w => ({ value: w.id, label: `${w.year}년 ${w.month}월 ${isRestWeek(w) ? '휴식주간' : `${w.week_number}주차`}` })));
 
 const prevWeek = () => {
   const idx = validWeeks.value.findIndex(w => w.id === selectedWeekId.value);
@@ -401,10 +278,10 @@ const visibleQuarterlyRanking = computed(() => {
 });
 
 const getRankClass = (index) => {
-  if (index === 0) return 'bg-amber-100 text-amber-600 border-amber-200';
-  if (index === 1) return 'bg-slate-100 text-slate-500 border-slate-200';
-  if (index === 2) return 'bg-orange-50 text-orange-600 border-orange-100';
-  return 'bg-gray-100 text-gray-500 border border-gray-200';
+  if (index === 0) return 'bg-amber-100 text-amber-700';
+  if (index === 1) return 'bg-gray-100 text-gray-600';
+  if (index === 2) return 'bg-orange-100 text-orange-700';
+  return 'bg-gray-50 text-gray-500';
 };
 
 const hasPerfData = computed(() => {
@@ -415,12 +292,14 @@ const fullReload = () => {
   window.location.reload();
 };
 
-const goToWorkoutRecords = () => {
-  currentView.value = 'WorkoutRecords';
-};
+const stats = computed(() => [
+  { label: '활동 회원', value: `${dashboardSummary.activeMemberCount}명`, view: 'Members', icon: 'ph-users', color: 'app-icon-blue' },
+  { label: `${selectedWeekLabel.value} 인증`, value: `${selectedWeekWorkoutCount.value}회`, view: 'WorkoutRecords', icon: 'ph-seal-check', color: 'app-icon-green' },
+  { label: '누적 리워드', value: `${(dashboardSummary.totalPrizeAmount || 0).toLocaleString()}원`, view: 'Rewards', icon: 'ph-gift', color: 'app-icon-orange' },
+]);
 
 const takeScreenshot = () => captureElement(
-  [{ id: 'gnb-capture', bg: '#ffffff' }, { id: 'dashboard-page' }],
+  [{ id: 'gnb-capture' }, { id: 'dashboard-page' }],
   `jsog_dashboard_${selectedWeekLabel.value.replace(/ /g, '_')}.png`
 );
 
@@ -480,10 +359,10 @@ const initPerfChart = () => {
       weeklyData: item.weeklyDataList,
       borderColor: color,
       backgroundColor: color,
-      borderWidth: 5,
+      borderWidth: 3,
       tension: 0,
-      pointRadius: 4,
-      pointHoverRadius: 8,
+      pointRadius: 3,
+      pointHoverRadius: 6,
     };
   });
 
@@ -497,37 +376,37 @@ const initPerfChart = () => {
       plugins: {
         legend: {
           position: 'bottom',
-          labels: { boxWidth: 10, padding: 15, font: { weight: 'bold', size: 10 }, usePointStyle: true, pointStyle: 'circle' },
+          labels: { boxWidth: 10, padding: 15, font: { weight: 500, size: 12 }, usePointStyle: true, pointStyle: 'circle' },
           onClick: (e, legendItem, legend) => {
             const index = legendItem.datasetIndex;
             const ci = legend.chart;
             const dataset = ci.data.datasets[index];
             const baseColor = colors[index % colors.length];
-            if (dataset.borderWidth === 5) {
+            if (dataset.borderWidth === 3) {
               dataset.borderWidth = 1.5;
               dataset.borderColor = baseColor + '26';
               dataset.backgroundColor = baseColor + '26';
               dataset.pointRadius = 0;
             } else {
-              dataset.borderWidth = 5;
+              dataset.borderWidth = 3;
               dataset.borderColor = baseColor;
               dataset.backgroundColor = baseColor;
-              dataset.pointRadius = 4;
+              dataset.pointRadius = 3;
             }
             ci.update();
             // Keep the select-all button label in sync with manual legend toggles
-            seriesAllVisible.value = ci.data.datasets.every(d => d.borderWidth === 5);
+            seriesAllVisible.value = ci.data.datasets.every(d => d.borderWidth === 3);
           }
         },
         tooltip: {
-          filter: (tooltipItem) => tooltipItem.dataset.borderWidth === 5,
-          backgroundColor: '#1e1b4b', padding: 12, titleFont: { size: 14, weight: 'bold' }, bodyFont: { size: 13 },
+          filter: (tooltipItem) => tooltipItem.dataset.borderWidth === 3,
+          backgroundColor: 'rgba(44, 44, 46, 0.95)', padding: 12, titleFont: { size: 14, weight: 500 }, bodyFont: { size: 13 },
           callbacks: { label: (context) => `${context.dataset.label}: 누적 ${context.raw}회 (+${context.dataset.weeklyData[context.dataIndex]}회)` }
         }
       },
       scales: {
-        y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { weight: 'bold' }, color: '#94a3b8' }, title: { display: true, text: '누적 인증 횟수', font: { weight: 'bold' } } },
-        x: { grid: { display: false }, ticks: { font: { weight: 'bold' }, color: '#64748b' } }
+        y: { beginAtZero: true, grid: { color: 'rgba(60, 60, 67, 0.12)' }, ticks: { font: { weight: 500 }, color: '#6c6c70' }, title: { display: true, text: '누적 인증 횟수', font: { weight: 500 } } },
+        x: { grid: { display: false }, ticks: { font: { weight: 500 }, color: '#6c6c70' } }
       }
     }
   });
@@ -539,10 +418,10 @@ const toggleAllSeries = () => {
   perfChartInstance.data.datasets.forEach((dataset, index) => {
     const baseColor = colors[index % colors.length];
     if (show) {
-      dataset.borderWidth = 5;
+      dataset.borderWidth = 3;
       dataset.borderColor = baseColor;
       dataset.backgroundColor = baseColor;
-      dataset.pointRadius = 4;
+      dataset.pointRadius = 3;
     } else {
       dataset.borderWidth = 1.5;
       dataset.borderColor = baseColor + '26';
@@ -577,11 +456,9 @@ const initDayChart = () => {
       datasets: [{
         label: '인증 횟수',
         data: data,
-        backgroundColor: 'rgba(99, 102, 241, 0.2)',
-        borderColor: 'rgb(99, 102, 241)',
-        borderWidth: 2,
-        borderRadius: 12,
-        borderSkipped: false,
+        backgroundColor: '#6366f1',
+        borderRadius: 8,
+        maxBarThickness: 72,
       }]
     },
     options: {
@@ -589,13 +466,13 @@ const initDayChart = () => {
       plugins: {
         legend: { display: false },
         tooltip: {
-          backgroundColor: '#1e1b4b', padding: 12, titleFont: { size: 14, weight: 'bold' }, bodyFont: { size: 13 },
+          backgroundColor: 'rgba(44, 44, 46, 0.95)', padding: 12, titleFont: { size: 14, weight: 500 }, bodyFont: { size: 13 },
           callbacks: { label: (context) => `인증 ${context.raw}회` }
         }
       },
       scales: {
-        y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { weight: 'bold' }, color: '#94a3b8' } },
-        x: { grid: { display: false }, ticks: { font: { weight: 'bold' }, color: '#64748b' } }
+        y: { beginAtZero: true, grid: { color: 'rgba(60, 60, 67, 0.12)' }, ticks: { font: { weight: 500 }, color: '#6c6c70' } },
+        x: { grid: { display: false }, ticks: { font: { weight: 500 }, color: '#6c6c70' } }
       }
     }
   });
@@ -627,9 +504,9 @@ const initTypeChart = () => {
     options: {
       responsive: true, maintainAspectRatio: false, cutout: '70%',
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 8, padding: 12, font: { weight: 'bold', size: 10 }, usePointStyle: true } },
+        legend: { position: 'bottom', labels: { boxWidth: 8, padding: 12, font: { weight: 500, size: 12 }, usePointStyle: true } },
         tooltip: {
-          backgroundColor: '#1e1b4b', padding: 12, titleFont: { size: 14, weight: 'bold' }, bodyFont: { size: 13 },
+          backgroundColor: 'rgba(44, 44, 46, 0.95)', padding: 12, titleFont: { size: 14, weight: 500 }, bodyFont: { size: 13 },
           callbacks: { label: (context) => ` ${context.label}: ${context.raw}회` }
         }
       }
@@ -694,3 +571,8 @@ watch(weeks, (newWeeks) => {
   }
 }, { immediate: true });
 </script>
+
+<style scoped>
+/* 넓으면 칸 사이를 세로선으로 나눈다 */
+@media (min-width: 768px) { .stats > * + *::before { inset: 16px auto 16px 0; border-top: 0; border-left: 0.5px solid var(--separator); } }
+</style>

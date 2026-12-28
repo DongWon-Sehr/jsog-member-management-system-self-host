@@ -1,208 +1,60 @@
 <template>
-  <div id="workout-page" class="space-y-0 pb-6">
-    <!-- Unified Header Section (Sticky) -->
-    <div class="sticky top-28 md:top-16 z-30 bg-white">
-      <!-- Page Title & Primary Selectors (Indigo Style) -->
-      <div class="px-6 py-5 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100 gap-4">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-            <i class="ph-bold ph-person-simple-run text-xl"></i>
-          </div>
-          <div class="flex flex-col">
-            <h2 class="text-xl font-black text-gray-900 tracking-tight">운동 기록</h2>
-            <p v-if="currentWeekData" class="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">
-              {{ currentWeekData.year }} · {{ formatMdDate(currentWeekData.start_date) }} ~ {{ formatMdDate(currentWeekData.end_date) }}
-            </p>
-          </div>
-          <button @click="isHeaderExpanded = !isHeaderExpanded" class="md:hidden p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" :title="isHeaderExpanded ? '메뉴 접기' : '메뉴 펼치기'">
-            <i class="ph-bold" :class="isHeaderExpanded ? 'ph-caret-up' : 'ph-caret-down'"></i>
-          </button>
-        </div>
-
-        <div class="flex-wrap items-center gap-2 sm:gap-3" :class="isHeaderExpanded ? 'flex' : 'hidden md:flex'">
-          <!-- Search Member -->
-          <div class="relative group flex-1 min-w-[140px] sm:flex-none">
-            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <i class="ph-bold ph-magnifying-glass text-gray-400 group-focus-within:text-indigo-500 transition-colors"></i>
-            </div>
-            <input 
-              v-model="searchQuery"
-              type="text" 
-              placeholder="멤버 이름 검색"
-              class="pl-9 pr-4 py-2 bg-white border border-gray-200 focus:border-indigo-500 rounded-xl outline-none text-sm font-bold text-gray-900 shadow-sm transition-all w-full sm:w-48"
-            />
-          </div>
-
-          <!-- Status Filter -->
-          <select 
-            v-model="statusFilter"
-            class="px-4 py-2 bg-white border border-gray-200 focus:border-indigo-500 rounded-xl outline-none text-sm font-bold text-gray-700 shadow-sm transition-all cursor-pointer"
-          >
-            <option value="all">전체 상태</option>
-            <option value="eligible">환급 대상</option>
-            <option value="incomplete">미달성</option>
-          </select>
-
-          <!-- Year Selector -->
-          <div class="flex items-center gap-1 bg-white border border-gray-200 rounded-xl p-1 shadow-sm transition-all focus-within:border-indigo-500">
-            <button @click="navigateYear(-1)" class="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="이전 연도">
-              <i class="ph-bold ph-caret-left"></i>
-            </button>
-            <select v-model="selectedYear" class="bg-transparent text-gray-700 font-bold outline-none cursor-pointer text-center appearance-none px-2 text-sm">
-              <option v-for="y in availableYears" :key="y" :value="y">{{ y }}년</option>
-            </select>
-            <button @click="navigateYear(1)" class="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="다음 연도">
-              <i class="ph-bold ph-caret-right"></i>
-            </button>
-          </div>
-
-          <!-- Week Selector -->
-          <div class="flex items-center gap-1 bg-white border border-gray-200 rounded-xl p-1 shadow-sm transition-all focus-within:border-indigo-500">
-            <button @click="navigateWeek('prev')" class="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="이전 주차">
-              <i class="ph-bold ph-caret-left"></i>
-            </button>
-            <select 
-              v-model="selectedWeekId"
-              class="bg-transparent text-gray-700 font-bold outline-none cursor-pointer text-center appearance-none px-4 text-sm min-w-[120px]"
-            >
-              <option value="">-- 주차 선택 --</option>
-              <option v-for="week in filteredWeeks" :key="week.id" :value="week.id">
-                {{ formatWeekLabel(week) }}
-              </option>
-            </select>
-            <button @click="navigateWeek('next')" class="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" title="다음 주차">
-              <i class="ph-bold ph-caret-right"></i>
-            </button>
-          </div>
-
-          <button v-if="isSuperAdmin" @click="isPlannerOpen = true" class="p-2.5 text-gray-400 hover:text-indigo-600 rounded-xl hover:bg-indigo-50 transition-all active:scale-95 border border-transparent hover:border-indigo-100" title="연간 주차 셋업">
-            <i class="ph-bold ph-gear text-xl"></i>
-          </button>
-
-          <button v-if="isSuperAdmin" @click="isKakaoImportOpen = true" :disabled="!currentWeekData || isRestWeek(currentWeekData)" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50" title="카톡 대화로 이 주차 기록 가져오기">
-            <i class="ph-bold ph-chat-circle-text text-gray-500 text-xl"></i>
-          </button>
-
-          <button @click="takeScreenshot" :disabled="!currentWeekData" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50" title="이미지 복사">
-            <i class="ph-bold ph-camera text-gray-500 text-xl"></i>
-          </button>
-
-          <button @click="downloadCsv" :disabled="!currentWeekData" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50" title="CSV 다운로드">
-            <i class="ph-bold ph-download-simple text-gray-500 text-xl"></i>
-          </button>
-        </div>
+  <div id="workout-page" class="page">
+    <PageHeader title="운동 기록" collapse-key="workout" :subtitle="currentWeekData ? `${currentWeekData.year} · ${formatMdDate(currentWeekData.start_date)} ~ ${formatMdDate(currentWeekData.end_date)}` : ''">
+      <SearchField v-model="searchQuery" placeholder="멤버 이름 검색" />
+      <AppSelect v-model="statusFilter" :options="STATUS_OPTIONS" aria-label="상태" class="pop-btn glass-capsule no-capture" />
+      <div class="stepper glass-capsule">
+        <button type="button" @click="navigateYear(-1)" class="tbtn" title="이전 연도" aria-label="이전 연도"><i class="ph-bold ph-caret-left" aria-hidden="true"></i></button>
+        <AppSelect v-model="selectedYear" :options="availableYears.map((y) => ({ value: y, label: `${y}년` }))" aria-label="연도" />
+        <button type="button" @click="navigateYear(1)" class="tbtn" title="다음 연도" aria-label="다음 연도"><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
       </div>
-
-      <!-- List Header (Sticky Bottom Part) -->
-      <div class="bg-gray-50/95 backdrop-blur-sm pt-4 px-6 pb-3 border-x border-gray-100" :class="isHeaderExpanded ? '' : 'hidden md:block'">
+      <div class="stepper glass-capsule">
+        <button type="button" @click="navigateWeek('prev')" class="tbtn" title="이전 주차" aria-label="이전 주차"><i class="ph-bold ph-caret-left" aria-hidden="true"></i></button>
+        <AppSelect v-model="selectedWeekId" :options="weekOptions" aria-label="주차" class="min-w-[7.5rem]" />
+        <button type="button" @click="navigateWeek('next')" class="tbtn" title="다음 주차" aria-label="다음 주차"><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
+      </div>
+      <div class="tools glass-capsule">
+        <button v-if="isSuperAdmin" type="button" @click="isPlannerOpen = true" class="tbtn" title="연간 주차 셋업" aria-label="연간 주차 셋업"><i class="ph ph-gear" aria-hidden="true"></i></button>
+        <button v-if="isSuperAdmin" type="button" @click="isKakaoImportOpen = true" :disabled="!currentWeekData || isRestWeek(currentWeekData)" class="tbtn" title="카톡 대화로 이 주차 기록 가져오기" aria-label="카톡 대화로 이 주차 기록 가져오기"><i class="ph ph-chat-circle-text" aria-hidden="true"></i></button>
+        <button type="button" @click="takeScreenshot" :disabled="!currentWeekData" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph ph-camera" aria-hidden="true"></i></button>
+        <button type="button" @click="downloadCsv" :disabled="!currentWeekData" class="tbtn" title="CSV 다운로드" aria-label="CSV 다운로드"><i class="ph ph-download-simple" aria-hidden="true"></i></button>
+      </div>
+      <template #below>
         <!-- Quick Summary Bar -->
-        <div v-if="currentWeekData" class="flex flex-wrap items-center gap-2 mb-4 px-2 text-sm font-black tracking-tight">
-          <button
-            @click="toggleStatusFilter('all')"
-            class="px-3 py-1.5 rounded-xl border transition-all active:scale-95 select-none"
-            :class="statusFilter === 'all' ? 'bg-gray-800 text-white border-gray-800 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'"
-          >
-            총원 {{ summaryCounts.total }}
-          </button>
-          <button
-            @click="toggleStatusFilter('eligible')"
-            class="px-3 py-1.5 rounded-xl border transition-all active:scale-95 select-none flex items-center gap-1"
-            :class="statusFilter === 'eligible' ? 'bg-blue-600 text-white border-blue-600 shadow-sm' : 'bg-white text-blue-600 border-blue-100 hover:border-blue-300'"
-          >
-            환급대상 {{ summaryCounts.eligible }}
-            <span class="text-[11px] font-bold opacity-75">(목표달성 {{ summaryCounts.targetReached }} / 슈퍼패스 {{ summaryCounts.superPassUsed }})</span>
-          </button>
-          <button
-            @click="toggleStatusFilter('incomplete')"
-            class="px-3 py-1.5 rounded-xl border transition-all active:scale-95 select-none"
-            :class="statusFilter === 'incomplete' ? 'bg-red-500 text-white border-red-500 shadow-sm' : 'bg-white text-red-500 border-red-100 hover:border-red-300'"
-          >
-            미달성 {{ summaryCounts.incomplete }}
-          </button>
+        <div v-if="currentWeekData" class="flex flex-wrap items-center gap-x-3 gap-y-2 lg:pb-3">
+          <SegmentedControl :model-value="statusFilter" @update:model-value="toggleStatusFilter" :options="[['all', `전체 ${summaryCounts.total}`], ['eligible', `환급대상 ${summaryCounts.eligible}`], ['incomplete', `미달성 ${summaryCounts.incomplete}`]]" aria-label="상태로 거르기" />
+          <span class="note px-1 tabular-nums">환급대상 중 목표달성 {{ summaryCounts.targetReached }} / 슈퍼패스 {{ summaryCounts.superPassUsed }}</span>
         </div>
-
-        <div class="hidden lg:grid grid-cols-12 gap-4 px-8 py-3 bg-gray-100 rounded-xl text-[11px] font-black text-gray-400 uppercase tracking-widest shadow-sm border border-gray-200">
-          <div class="col-span-2">이름</div>
-          <div class="col-span-3 text-center">운동 횟수</div>
-          <div class="col-span-2 text-center">슈퍼패스</div>
-          <div class="col-span-2 text-center">환급 상태</div>
+        <div v-if="currentWeekData && !isRestWeek(currentWeekData)" class="cols row-go hidden lg:grid grid-cols-12 gap-4">
+          <div class="col-span-3">이름</div>
+          <div class="col-span-2">운동 횟수</div>
+          <div class="col-span-2">슈퍼패스</div>
+          <div class="col-span-2">환급 상태</div>
           <div class="col-span-3">메모</div>
         </div>
-      </div>
+      </template>
+    </PageHeader>
+
+    <div v-if="!currentWeekData" class="group-box empty"><i class="ph ph-calendar-x" aria-hidden="true"></i>주차를 먼저 선택하거나 생성해주세요.</div>
+
+    <div v-else-if="isRestWeek(currentWeekData)" class="group-box empty">
+      <i class="ph ph-coffee" aria-hidden="true"></i>
+      <p><b class="block text-[17px] text-gray-900">이번 주는 휴식주간입니다.</b>운동 기록을 추가하거나 수정할 수 없습니다.</p>
     </div>
 
-    <!-- Main Content Area -->
-    <div v-if="!currentWeekData" class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl p-20 flex flex-col items-center justify-center text-center">
-      <div class="inline-flex p-5 rounded-full bg-white shadow-sm border border-gray-100 mb-4">
-        <i class="ph-bold ph-calendar-x text-orange-400 text-5xl"></i>
-      </div>
-      <p class="text-gray-400 font-black text-lg">주차를 먼저 선택하거나 생성해주세요.</p>
-    </div>
-
-    <div v-else-if="isRestWeek(currentWeekData)" class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl p-20 flex flex-col items-center justify-center text-center">
-      <div class="inline-flex p-5 rounded-full bg-white shadow-sm border border-gray-100 mb-4">
-        <i class="ph-bold ph-coffee text-indigo-400 text-5xl"></i>
-      </div>
-      <p class="text-gray-400 font-black text-lg">이번 주는 휴식주간입니다.</p>
-      <p class="text-gray-400 text-sm mt-2">운동 기록을 추가하거나 수정할 수 없습니다.</p>
-    </div>
-
-    <div v-else id="workout-capture-area" class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl overflow-hidden min-h-[400px]">
-      <div class="px-6 pb-6 space-y-3 pt-1">
-        <div v-for="record in memberRecords" :key="record.memberId" 
-             @click="openLogModal(record.memberId)"
-             class="bg-white p-5 md:px-8 md:py-4 rounded-2xl border border-gray-100 shadow-sm hover:border-indigo-200 transition-all cursor-pointer group flex flex-col lg:grid lg:grid-cols-12 lg:items-center gap-4">
-          
-          <!-- Name -->
-          <div class="lg:col-span-2 flex items-center gap-3">
-            <span class="font-bold text-gray-900 text-lg group-hover:text-indigo-600 transition-colors">{{ record.name }}</span>
-          </div>
-
-          <!-- Counter -->
-          <div class="lg:col-span-3 flex items-center lg:justify-center gap-2">
-            <span class="lg:hidden text-[10px] font-black text-gray-400 uppercase w-20 shrink-0">운동 횟수</span>
-            <div class="flex items-center bg-gray-50 rounded-xl px-4 py-2 shadow-inner border border-gray-100">
-              <div class="text-center font-black text-lg text-gray-800">{{ record.count }}회</div>
-            </div>
-          </div>
-
-          <!-- Superpass -->
-          <div class="lg:col-span-2 flex items-center lg:justify-center gap-2">
-            <span class="lg:hidden text-[10px] font-black text-gray-400 uppercase w-20 shrink-0">슈퍼패스</span>
-            <button 
-              @click.stop="toggleSuperPass(record)"
-              :disabled="!isSuperAdmin"
-              class="relative block h-7 w-12 flex-shrink-0 cursor-pointer disabled:cursor-default rounded-full transition-colors duration-200 ease-in-out focus:outline-none shadow-inner"
-              :class="record.superPass ? 'bg-indigo-600' : 'bg-gray-200'"
-            >
-              <span 
-                class="absolute top-1 pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm ring-0 transition-all duration-200 ease-in-out"
-                :class="record.superPass ? 'left-6' : 'left-1'"
-              ></span>
-            </button>
-          </div>
-
-          <!-- Status -->
-          <div class="lg:col-span-2 flex items-center lg:justify-center gap-2">
-            <span class="lg:hidden text-[10px] font-black text-gray-400 uppercase w-20 shrink-0">환급 상태</span>
-            <span 
-              class="px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-tight flex items-center gap-1 shadow-sm border"
-              :class="getRefundStatus(record).class"
-            >
-              <i :class="getRefundStatus(record).icon"></i>
-              {{ getRefundStatus(record).text }}
-            </span>
-          </div>
-
-          <!-- Note -->
-          <div class="lg:col-span-3 flex items-center gap-2">
-            <span class="lg:hidden text-[10px] font-black text-gray-400 uppercase w-20 shrink-0">메모</span>
-            <span class="text-sm font-medium text-gray-600 truncate ">{{ record.note || '-' }}</span>
-            <i class="ph-bold ph-caret-right text-gray-300 lg:hidden ml-auto"></i>
-          </div>
-
+    <div v-else class="group-box list">
+      <div v-for="record in memberRecords" :key="record.memberId" @click="openLogModal(record.memberId)" class="row row-tap row-go grid grid-cols-[minmax(0,1fr)_auto_auto] lg:grid-cols-12 items-center gap-x-4 gap-y-1.5">
+        <div class="lg:col-span-3 min-w-0 font-bold text-[17px] lg:text-[length:inherit]">{{ record.name }}</div>
+        <div class="lg:col-span-2 font-bold" :class="{ 'text-gray-400': !record.count }">{{ record.count }}회</div>
+        <div class="lg:col-span-2 order-4 lg:order-none flex items-center gap-2.5">
+          <span class="lg:hidden text-[13px] whitespace-nowrap text-gray-500">슈퍼패스</span>
+          <button type="button" role="switch" :aria-checked="record.superPass" :aria-label="`${record.name} 슈퍼패스`" @click.stop="toggleSuperPass(record)" :disabled="!isSuperAdmin" class="switch"></button>
         </div>
+        <div class="lg:col-span-2"><span class="badge" :class="getRefundStatus(record).class"><i :class="getRefundStatus(record).icon" aria-hidden="true"></i>{{ getRefundStatus(record).text }}</span></div>
+        <div class="col-span-2 lg:col-span-3 order-5 lg:order-none min-w-0 truncate text-right lg:text-left text-gray-600"><span :class="{ 'hidden lg:inline': !record.note }"><span class="sr-only">메모</span>{{ record.note || '-' }}</span></div>
+        <i class="chev ph-bold ph-caret-right no-capture" aria-hidden="true"></i>
       </div>
+      <p v-if="memberRecords.length === 0" class="empty">조건에 맞는 회원이 없습니다.</p>
     </div>
 
     <!-- Planner Modal -->
@@ -236,7 +88,10 @@ import { useStore } from '../composables/useStore';
 import { useDialog } from '../composables/useDialog';
 import { isRestWeek, formatWeekLabel, formatWeekNumberLabel } from '../composables/weekUtils';
 import { useScreenshot } from '../composables/useScreenshot';
-import { useHeaderCollapse } from '../composables/useHeaderCollapse';
+import AppSelect from '../components/ui/AppSelect.vue';
+import PageHeader from '../components/ui/PageHeader.vue';
+import SearchField from '../components/ui/SearchField.vue';
+import SegmentedControl from '../components/ui/SegmentedControl.vue';
 import ModalWeekPlanner from '../components/ModalWeekPlanner.vue';
 import ModalWorkoutLog from '../components/ModalWorkoutLog.vue';
 import ModalKakaoImport from '../components/ModalKakaoImport.vue';
@@ -248,9 +103,13 @@ const isPlannerOpen = ref(false);
 const isKakaoImportOpen = ref(false);
 
 const selectedYear = ref(new Date().getFullYear());
-const { isHeaderExpanded } = useHeaderCollapse('workout');
 const searchQuery = ref('');
-const statusFilter = ref('all'); // all, eligible, incomplete
+const statusFilter = ref('all');
+const STATUS_OPTIONS = [
+  { value: 'all', label: '전체 상태' },
+  { value: 'eligible', label: '환급 대상' },
+  { value: 'incomplete', label: '미달성' },
+];
 let isNavigating = false; // suppresses the year watcher during programmatic week navigation
 
 const isLogModalOpen = ref(false);
@@ -279,6 +138,8 @@ const navigateYear = (direction) => {
 const filteredWeeks = computed(() => {
   return validWeeks.value.filter(w => Number(w.year) === selectedYear.value);
 });
+
+const weekOptions = computed(() => [{ value: '', label: '-- 주차 선택 --' }, ...filteredWeeks.value.map(w => ({ value: w.id, label: formatWeekLabel(w) }))]);
 
 const navigateWeek = async (directionStr) => {
   const list = validWeeks.value;
@@ -514,9 +375,9 @@ watch(() => selectedYear.value, (newYear) => {
 
 const getRefundStatus = (record) => {
   if (record.count >= 3 || (record.count >= 1 && record.superPass)) {
-    return { text: '환급 대상', icon: 'ph-fill ph-check-circle', class: 'bg-blue-50 text-blue-600 border border-blue-100' };
+    return { text: '환급 대상', icon: 'ph-fill ph-check-circle', class: 'badge-blue' };
   }
-  return { text: '환급 불가', icon: 'ph-fill ph-x-circle', class: 'bg-red-50 text-red-500 border border-red-100' };
+  return { text: '환급 불가', icon: 'ph-fill ph-x-circle', class: 'badge-red' };
 };
 
 const openLogModal = (memberId) => {
@@ -528,7 +389,7 @@ const { captureElement } = useScreenshot();
 const takeScreenshot = () => {
   if (!currentWeekData.value) return;
   captureElement(
-    [{ id: 'gnb-capture', bg: '#ffffff' }, { id: 'workout-page' }],
+    [{ id: 'gnb-capture' }, { id: 'workout-page' }],
     `jsog_workouts_${formatWeekLabel(currentWeekData.value).replace(/ /g, '_')}.png`
   );
 };

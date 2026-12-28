@@ -1,35 +1,28 @@
 <template>
-  <div class="min-h-screen flex flex-col w-full transition-all duration-700">
-    <!-- Common Header (Responsive) -->
-    <LayoutHeader :currentView="currentView" @navigate="currentView = $event" @view-as="isViewAsOpen = true" />
+  <div class="shell">
+    <LayoutHeader @view-as="isViewAsOpen = true" />
 
-    <!-- Main Content Area (Responsive margins) -->
-    <main class="flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8 w-full transition-all duration-300">
-      <transition 
-        name="fade" 
-        mode="out-in"
-      >
+    <main class="shell-main">
+      <transition name="fade" mode="out-in">
         <component :is="activeComponent" />
       </transition>
     </main>
 
     <!-- Global Loading Overlay -->
-    <div v-if="isLoading" class="fixed inset-0 bg-black bg-opacity-50 flex flex-col items-center justify-center z-[100] backdrop-blur-md">
-      <div class="loading-card bg-white rounded-3xl shadow-2xl flex flex-col items-center justify-center text-center">
+    <div v-if="isLoading" class="fixed inset-0 z-[100] flex items-center justify-center">
+      <div class="scrim"></div>
+      <div class="loading-card relative flex flex-col items-center justify-center text-center">
         <div class="loading-emoji-stage">
           <transition name="emoji-swap">
             <span :key="loadingEmoji" class="loading-emoji">{{ loadingEmoji }}</span>
           </transition>
         </div>
-        <span class="font-black text-gray-900 text-xl tracking-tight">주삼오공 Admin</span>
-        <p class="loading-phrase text-indigo-600 font-medium">{{ loadingText }}</p>
+        <span class="text-[17px] leading-[22px] font-bold tracking-tight">주삼오공 Admin</span>
+        <p class="loading-phrase note">{{ loadingText }}</p>
       </div>
     </div>
 
-    <!-- Persistent Footer -->
-    <footer class="p-6 bg-gray-50 text-gray-400 text-[10px] sm:text-xs font-bold text-center border-t border-gray-100">
-      Made with ♥︎ By 🐟 | © 2026 주삼오공
-    </footer>
+    <footer class="shell-foot">Made with ♥︎ By 🐟 | © 2026 주삼오공</footer>
 
     <!-- Global Dialog -->
     <GlobalDialog />
@@ -165,41 +158,23 @@ html, body {
   height: 100%;
 }
 
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
+.fade-enter-active { transition: opacity 0.22s ease-out; }
+.fade-leave-active { transition: opacity 0.1s ease-in; }
 
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
 }
 
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: all 0.3s ease-out;
-}
-
-.slide-up-enter-from {
-  opacity: 0;
-  transform: translateY(10px);
-}
-
-.slide-up-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
+.scrollbar-hide::-webkit-scrollbar { display: none; }
 
 /* Loading card */
 .loading-card {
-  width: 320px;
-  height: 232px;
-  padding: 28px 24px;
-  gap: 6px;
+  width: 280px;
+  height: 216px;
+  padding: 24px;
+  gap: 4px;
+  border-radius: 26px;
 }
 
 .loading-emoji-stage {
@@ -243,7 +218,5 @@ html, body {
   align-items: center;
   justify-content: center;
   margin: 0;
-  font-size: 14px;
-  line-height: 1.4;
 }
 </style>

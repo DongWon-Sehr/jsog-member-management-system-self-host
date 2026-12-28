@@ -1,41 +1,28 @@
 <template>
-  <div class="space-y-0 pb-6">
-    <div class="sticky top-28 md:top-16 z-30 bg-white">
-      <div class="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100 gap-4">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
-            <i class="ph-bold ph-chat-circle-text text-xl"></i>
-          </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">챗봇 설정</h2>
-        </div>
-        <div class="flex gap-2 shrink-0">
-          <button @click="openGroup(null)" class="px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs font-black hover:bg-indigo-700 active:scale-95 transition-all">새 그룹</button>
-          <button @click="fetchGroups" :disabled="isLoading" class="p-2.5 bg-white border border-gray-200 rounded-xl hover:bg-gray-50 transition-all shadow-sm active:scale-95 disabled:opacity-50" title="새로고침">
-            <i class="ph-bold ph-arrows-clockwise text-gray-500 text-xl" :class="{ 'animate-spin': isLoading }"></i>
-          </button>
-        </div>
+  <div class="page">
+    <PageHeader title="챗봇 설정">
+      <button type="button" @click="openGroup(null)" class="btn btn-primary"><i class="ph-bold ph-plus" aria-hidden="true"></i>새 그룹</button>
+      <div class="tools glass-capsule">
+        <button type="button" @click="fetchGroups" :disabled="isLoading" class="tbtn" title="새로고침" aria-label="새로고침"><i class="ph ph-arrows-clockwise" :class="{ 'animate-spin': isLoading }" aria-hidden="true"></i></button>
       </div>
-    </div>
+    </PageHeader>
 
-    <div class="bg-gray-50/50 border-x border-b border-gray-100 rounded-b-3xl overflow-hidden min-h-[400px] px-6 py-6 space-y-3">
-      <p class="text-xs font-bold text-gray-400 leading-relaxed">
-        봇 앱 배치에서 내용을 <b class="text-gray-600">랜덤 문구</b> 로 고르고 <b class="text-gray-600">그룹 번호</b> 를 넣으면, 보낼 때마다 그 그룹의 문구 하나를 무작위로 보냅니다.
+    <div class="space-y-4">
+      <p class="note px-1">
+        봇 앱 배치에서 내용을 <b>랜덤 문구</b> 로 고르고 <b>그룹 번호</b> 를 넣으면, 보낼 때마다 그 그룹의 문구 하나를 무작위로 보냅니다.
       </p>
-      <div v-if="!isLoading && groups.length === 0" class="text-sm font-bold text-gray-300 py-4">그룹이 없습니다. "새 그룹" 으로 만드세요.</div>
+      <div v-if="!isLoading && groups.length === 0" class="group-box empty">그룹이 없습니다. "새 그룹" 으로 만드세요.</div>
 
-      <div
-        v-for="g in groups"
-        :key="g.id"
-        @click="openGroup(g)"
-        class="bg-white px-5 py-4 rounded-2xl border border-gray-100 shadow-sm hover:border-indigo-200 transition-all cursor-pointer group flex items-center gap-4"
-      >
-        <span class="px-2.5 py-1 rounded-lg text-xs font-black shrink-0 bg-indigo-50 text-indigo-600">{{ g.id }}</span>
-        <div class="flex-1 min-w-0">
-          <div class="font-bold text-gray-900 truncate">{{ g.name }}</div>
-          <div class="text-xs font-medium text-gray-400 truncate">{{ g.phrases[0] || '문구 없음' }}</div>
+      <div v-else class="group-box list">
+        <div v-for="g in groups" :key="g.id" @click="openGroup(g)" class="row row-tap flex items-center gap-4">
+          <span class="badge badge-accent min-w-[2rem] justify-center">{{ g.id }}</span>
+          <div class="flex-1 min-w-0">
+            <div class="font-bold truncate">{{ g.name }}</div>
+            <div class="note truncate">{{ g.phrases[0] || '문구 없음' }}</div>
+          </div>
+          <span class="shrink-0 text-gray-500">{{ g.phrases.length }}개</span>
+          <i class="chev ph-bold ph-caret-right" aria-hidden="true"></i>
         </div>
-        <span class="text-sm font-black text-gray-500 shrink-0">{{ g.phrases.length }}개</span>
-        <i class="ph-bold ph-caret-right text-gray-300 group-hover:text-indigo-400 transition-colors"></i>
       </div>
     </div>
 
@@ -46,6 +33,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { useDialog } from '../composables/useDialog';
+import PageHeader from '../components/ui/PageHeader.vue';
 import ModalPhraseGroup from '../components/ModalPhraseGroup.vue';
 
 const { alert, confirm } = useDialog();

@@ -1,100 +1,113 @@
 <template>
-  <header class="bg-white border-b border-gray-200 sticky top-0 z-40">
-    <div id="gnb-capture" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex justify-between h-16 items-center gap-3">
-        <div class="flex items-center min-w-0">
-          <button @click="reloadApp" class="group flex-shrink-0 flex items-center gap-1 cursor-pointer" title="새로고침">
-            <div class="h-10 flex items-center justify-center">
-              <i class="ph-bold ph-barbell text-indigo-600 text-3xl -rotate-[15deg] transition-transform duration-300 group-hover:rotate-[15deg]"></i>
-            </div>
-            <span class="text-xl font-bold text-gray-900 tracking-tight">주삼오공 <span class="text-indigo-600" :class="{ 'hidden sm:inline': testMode }">Admin</span></span>
-          </button>
-          <nav class="hidden md:ml-4 xl:ml-8 md:flex xl:space-x-4 items-center min-w-0 overflow-x-auto scrollbar-hide">
-            <button 
-              v-for="item in navigation" 
-              :key="item.name"
-              @click="currentView = item.id"
-              class="shrink-0 whitespace-nowrap px-2 xl:px-3 py-2 rounded-md text-sm font-black transition-colors uppercase tracking-tight"
-              :class="currentView === item.id ? 'bg-indigo-50 text-indigo-700' : 'text-gray-400 hover:text-gray-700 hover:bg-gray-50'"
-            >
-              {{ item.name }}
-            </button>
-          </nav>
-        </div>
-        <div class="flex items-center shrink-0 gap-2 sm:gap-4">
-          <span class="text-xs text-gray-400 font-mono hidden sm:inline-block md:hidden xl:inline-block">v{{ appVersion }}</span>
+  <!-- 이미지 복사 맨 위에 붙는 상호 줄. 화면 밖에 둔다(useScreenshot 이 id 로 찾는다) -->
+  <div class="capture-strip" aria-hidden="true">
+    <div id="gnb-capture" class="px-8 pt-7 pb-1"><div class="brand"><i class="ph-bold ph-barbell"></i><span>주삼오공 <span class="text-[color:var(--accent)]">Admin</span></span></div></div>
+  </div>
 
-          <button v-if="isSuperAdmin" type="button" @click="emit('view-as')" aria-haspopup="dialog" title="테스트 모드: 고른 회원에게 보이는 화면으로 봅니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-500 text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-gray-50">
-            <i class="ph-bold ph-flask"></i> 뷰어로 보기
-          </button>
-          <div v-else-if="testMode" class="min-w-0 flex rounded-lg border border-indigo-600 overflow-hidden text-[11px] font-black tracking-tight whitespace-nowrap">
-            <button v-if="me" type="button" @click="emit('view-as')" aria-haspopup="dialog" :aria-label="`${viewingAs} 화면으로 보는 중, 회원 바꾸기`" title="다른 회원으로 바꿉니다" class="min-w-0 flex items-center gap-1 px-2 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 focus-visible:underline outline-none">
-              <i class="ph-bold ph-eye" aria-hidden="true"></i><span class="truncate max-w-[7rem]">{{ viewingAs }}</span><i class="ph-bold ph-caret-down" aria-hidden="true"></i>
-            </button>
-            <button type="button" @click="setTestMode(null)" aria-label="뷰어 보기 종료" title="슈퍼어드민 화면으로 돌아갑니다" class="shrink-0 px-2.5 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 focus-visible:underline outline-none">종료</button>
-          </div>
-
-          <form method="post" action="/auth/logout">
-            <button type="submit" title="로그아웃" aria-label="로그아웃" class="h-8 w-8 rounded-full bg-gray-100 flex items-center justify-center border border-gray-200 shadow-inner hover:bg-gray-200 cursor-pointer">
-              <i class="ph-bold ph-sign-out text-gray-400"></i>
-            </button>
-          </form>
-        </div>
+  <!-- 넓은 화면: 왼쪽 사이드바 -->
+  <aside class="sidebar glass-panel" :class="{ 'is-collapsed': isRail, 'is-rail': compact }" @pointerenter="onEnter" @pointerleave="peek(false)">
+    <button type="button" @click="reloadApp" class="brand side-brand" title="새로고침"><i class="ph-bold ph-barbell" aria-hidden="true"></i><span>주삼오공 <span class="text-[color:var(--accent)]">Admin</span></span></button>
+    <nav aria-label="메뉴" class="space-y-0.5">
+      <template v-for="group in groups" :key="group.title">
+        <p v-if="group.title" class="side-title"><span>{{ group.title }}</span></p>
+        <button v-for="item in group.items" :key="item.id" type="button" @click="currentView = item.id" class="side-item" :title="compact ? item.name : undefined" :class="{ 'is-active': isCurrent(item) }" :aria-current="isCurrent(item) ? 'page' : undefined">
+          <i :class="[isCurrent(item) ? 'ph-fill' : 'ph', item.icon]" aria-hidden="true"></i><span class="side-label">{{ item.name }}</span>
+        </button>
+      </template>
+    </nav>
+    <div class="mt-auto pt-4 space-y-2">
+      <ViewAsControl class="w-full" :compact="compact" @view-as="emit('view-as')" />
+      <form method="post" action="/auth/logout" @submit.prevent="logout">
+        <button type="submit" class="side-logout" title="로그아웃"><i class="ph-bold ph-power" aria-hidden="true"></i><span :class="{ 'sr-only': compact }">로그아웃</span></button>
+      </form>
+      <!-- 접든 펼치든 버튼이 같은 자리에 있어 마우스를 옮기지 않고 다시 누를 수 있다 -->
+      <div class="side-foot">
+        <button type="button" @click="toggleRail" class="tbtn" :title="isRail ? '사이드바 고정해서 펼치기' : '사이드바 접기'" aria-label="사이드바" :aria-expanded="!isRail"><i class="ph ph-sidebar-simple" aria-hidden="true"></i></button>
+        <span class="text-xs text-gray-400 tabular-nums">v{{ appVersion }}</span>
       </div>
     </div>
-    
-    <!-- Mobile Navigation -->
-    <div class="md:hidden border-t border-gray-100 px-2 py-3 flex overflow-x-auto space-x-2 scrollbar-hide bg-white/80 backdrop-blur-md">
-      <button 
-        v-for="item in navigation" 
-        :key="item.name"
-        @click="currentView = item.id"
-        class="flex-none px-4 py-2 rounded-full text-xs font-black whitespace-nowrap uppercase tracking-widest shadow-sm transition-all"
-        :class="currentView === item.id ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-400'"
-      >
-        {{ item.name }}
-      </button>
+  </aside>
+
+  <!-- 좁은 화면: 위 막대 + 아래 탭바 -->
+  <header class="topbar">
+    <button type="button" @click="reloadApp" class="brand" title="새로고침"><i class="ph-bold ph-barbell" aria-hidden="true"></i><span>주삼오공 <span class="hidden min-[400px]:inline text-[color:var(--accent)]">Admin</span></span></button>
+    <div class="flex items-center gap-2 min-w-0">
+      <ViewAsControl class="max-w-[11rem]" @view-as="emit('view-as')" />
+      <form method="post" action="/auth/logout" class="shrink-0 -mr-2" @submit.prevent="logout">
+        <button type="submit" title="로그아웃" aria-label="로그아웃" class="tbtn !w-11"><i class="ph-bold ph-power" aria-hidden="true"></i></button>
+      </form>
     </div>
   </header>
+  <nav aria-label="메뉴" class="tabbar glass-capsule">
+    <button v-for="item in groups[0].items" :key="item.id" type="button" @click="currentView = item.id" class="tab" :class="{ 'is-active': isCurrent(item) }" :aria-current="isCurrent(item) ? 'page' : undefined">
+      <i :class="[isCurrent(item) ? 'ph-fill' : 'ph', item.icon]" aria-hidden="true"></i>{{ item.name }}
+    </button>
+    <button v-if="groups[1]" type="button" @click="isMoreOpen = true" aria-haspopup="dialog" class="tab" :class="{ 'is-active': inMore }" :aria-current="inMore ? 'true' : undefined">
+      <i :class="inMore ? 'ph-fill' : 'ph'" class="ph-dots-three-circle" aria-hidden="true"></i>더보기
+    </button>
+  </nav>
+
+  <AppModal :open="isMoreOpen" title="관리" backdrop-close @close="isMoreOpen = false">
+    <div class="group-box list">
+      <button v-for="item in groups[1]?.items" :key="item.id" type="button" class="row row-tap w-full flex items-center gap-3 text-left" :aria-current="isCurrent(item) ? 'page' : undefined" @click="isMoreOpen = false; currentView = item.id">
+        <i class="ph text-[22px] leading-none text-[color:var(--label-2)]" :class="item.icon" aria-hidden="true"></i>
+        <span class="flex-1" :class="{ 'font-bold': isCurrent(item) }">{{ item.name }}</span>
+        <i class="chev ph-bold" :class="isCurrent(item) ? 'ph-check !text-[color:var(--accent)]' : 'ph-caret-right'" aria-hidden="true"></i>
+      </button>
+    </div>
+    <p class="note text-center pt-4 tabular-nums">버전 {{ appVersion }}</p>
+  </AppModal>
 </template>
 
 <script setup>
 import { SUPER_ADMIN_VIEWS } from '../viewPaths.js';
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
+import { useDialog } from '../composables/useDialog';
 import { useStore } from '../composables/useStore';
-import { hasTestModeCookie, setTestMode } from '../composables/testMode';
+import { ALL_NAVIGATION } from '../navigation';
+import AppModal from './ui/AppModal.vue';
+import ViewAsControl from './ViewAsControl.vue';
 
 const emit = defineEmits(['view-as']);
-const { currentView, me, isSuperAdmin, isLoading, sortedMembers } = useStore();
-// 첫 데이터를 못 받아도 빠져나갈 수 있게, 그때는 쿠키로 본다
-const testMode = computed(() => (me.value ? !!me.value.testMode : !isLoading.value && hasTestModeCookie()));
-const viewingAs = computed(() => sortedMembers.value.find((m) => m.id === me.value?.memberId)?.name ?? '연결 안 됨');
+const { currentView, isSuperAdmin } = useStore();
 
 // Injected from package.json at build time by vite.config.js
 const appVersion = __APP_VERSION__;
 
+const { confirm } = useDialog();
+const logout = async ({ target }) => {
+  if (await confirm({ title: '로그아웃', message: '로그아웃할까요?', confirmText: '로그아웃', cancelText: '취소' })) target.submit();
+};
 const reloadApp = () => window.location.reload();
 
-const ALL_NAVIGATION = [
-  { name: '대시보드', id: 'Dashboard' },
-  { name: '회원 관리', id: 'Members' },
-  { name: '운동 기록', id: 'WorkoutRecords' },
-  { name: '리워드', id: 'Rewards' },
-  { name: '리포트', id: 'Reports' },
-  { name: '시스템 로그', id: 'Logs' },
-  { name: '챗봇 설정', id: 'Phrases' },
-  { name: '관리자', id: 'Admins' }
-];
-// 뷰어에게는 슈퍼어드민 메뉴(회원 관리·시스템 로그·챗봇 설정·관리자)를 숨긴다(서버도 그 주소를 막는다)
-const navigation = computed(() => ALL_NAVIGATION.filter(item => isSuperAdmin.value || !SUPER_ADMIN_VIEWS.includes(item.id)));
+// 로그인 계정(Admins)은 회원 관리 안의 탭이다(MemberTabs.vue)
+const isCurrent = (item) => currentView.value === item.id || (item.id === 'Members' && currentView.value === 'Admins');
+// 뷰어에게는 슈퍼어드민 메뉴(회원 관리·시스템 로그·챗봇 설정)를 숨긴다(서버도 그 주소를 막는다)
+const isAdminMenu = (item) => SUPER_ADMIN_VIEWS.includes(item.id);
+const groups = computed(() => [
+  { title: '', items: ALL_NAVIGATION.filter((item) => !isAdminMenu(item)) },
+  ...(isSuperAdmin.value ? [{ title: '관리', items: ALL_NAVIGATION.filter(isAdminMenu) }] : []),
+]);
+// 접으면 아이콘만 남는다. 이 브라우저에 기억한다
+const RAIL_KEY = 'jsog_sidebar_rail';
+const isRail = ref(localStorage.getItem(RAIL_KEY) === '1');
+// 접힌 채로 마우스를 올리면 본문 위로 잠깐 펼친다. 지나가기만 할 때 번쩍이지 않게 조금 기다린다
+const isPeeking = ref(false);
+const compact = computed(() => isRail.value && !isPeeking.value);
+let peekTimer = 0;
+const peek = (on) => {
+  clearTimeout(peekTimer);
+  peekTimer = setTimeout(() => { isPeeking.value = on; }, on ? 120 : 160);
+};
+const onEnter = (e) => { if (e.pointerType === 'mouse') peek(true); };
+onBeforeUnmount(() => clearTimeout(peekTimer));
+const toggleRail = () => {
+  // 접은 직후에는 마우스가 아직 위에 있어도 접힌 채로 둔다. 나갔다 다시 들어오면 펼친다
+  clearTimeout(peekTimer);
+  isPeeking.value = false;
+  isRail.value = !isRail.value;
+  localStorage.setItem(RAIL_KEY, isRail.value ? '1' : '0');
+};
+const isMoreOpen = ref(false);
+const inMore = computed(() => SUPER_ADMIN_VIEWS.includes(currentView.value));
 </script>
-
-<style scoped>
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-.scrollbar-hide {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-</style>
