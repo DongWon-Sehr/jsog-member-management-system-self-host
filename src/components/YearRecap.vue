@@ -201,23 +201,19 @@ const SUB = 'text-sm font-bold leading-relaxed';
 const NOTE = 'mt-4 text-xs font-bold leading-relaxed';
 const AWARD_ICON = 'recap-pop ph-fill inline-block text-7xl leading-none [@media(max-height:480px)]:hidden';
 const ROUND_BUTTON = 'w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-current';
-// 폭죽: [ms, 왼쪽(0~1), 위(0~1), 조각 수, 세기]
-const SMALL = [[180, 0.75, 0.3, 26, 320]];
-const BIG = [[150, 0.5, 0.35, 70, 620], [450, 0.2, 0.25, 45, 480], [700, 0.8, 0.28, 45, 480]];
-const SHOW = [[200, 0.3, 0.25, 60, 560], [500, 0.75, 0.2, 60, 560], [850, 0.5, 0.4, 70, 640], [1250, 0.2, 0.6, 50, 480], [1600, 0.8, 0.65, 50, 480], [2000, 0.5, 0.2, 80, 680]];
-const LIGHT = ['#fcd34d', '#f9a8d4', '#7dd3fc', '#ffffff'];
-const DARK = ['#312e81', '#be123c', '#0369a1', '#ffffff'];
-const CLOVER = ['🍀', '#15803d', '#ffffff'];
+// 표지의 폭죽: [ms, 왼쪽(0~1), 위(0~1), 조각 수, 세기]
+const FIREWORKS = [[200, 0.3, 0.25, 60, 560], [500, 0.75, 0.2, 60, 560], [850, 0.5, 0.4, 70, 640], [1250, 0.2, 0.6, 50, 480], [1600, 0.8, 0.65, 50, 480], [2000, 0.5, 0.2, 80, 680]];
+const FIREWORK_COLORS = ['#fcd34d', '#f9a8d4', '#7dd3fc', '#ffffff'];
 // 남색·파랑 한 계열로 두고 수상 카드만 금색. 어두운 카드의 강조는 모두 amber-300
 const LOOKS = {
-  cover: { bg: 'from-indigo-600 to-indigo-950', icon: 'ph-barbell', shots: SHOW },
+  cover: { bg: 'from-indigo-600 to-indigo-950', icon: 'ph-barbell' },
   count: { bg: 'from-blue-700 to-indigo-950', icon: 'ph-check-circle' },
   time: { bg: 'from-sky-800 to-blue-950', icon: 'ph-timer' },
   favorite: { bg: 'from-indigo-700 to-slate-900', icon: 'ph-heart' },
   month: { bg: 'from-blue-800 to-slate-900', icon: 'ph-fire' },
-  quarterWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-trophy', ink: 'text-amber-950', shots: BIG, colors: DARK },
-  monthWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-medal', ink: 'text-amber-950', shots: BIG, colors: DARK },
-  prizes: { bg: 'from-amber-300 to-amber-500', icon: 'ph-gift', ink: 'text-amber-950', shots: BIG, colors: DARK },
+  quarterWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-trophy', ink: 'text-amber-950' },
+  monthWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-medal', ink: 'text-amber-950' },
+  prizes: { bg: 'from-amber-300 to-amber-500', icon: 'ph-gift', ink: 'text-amber-950' },
   rank: { bg: 'from-indigo-700 to-indigo-950', icon: 'ph-ranking' },
   growth: { bg: 'from-indigo-700 to-indigo-950', icon: 'ph-trend-up' },
   club: { bg: 'from-slate-600 to-slate-900', icon: 'ph-users-three' },
@@ -304,7 +300,7 @@ const summaryRows = computed(() => {
   return rows.filter(Boolean);
 });
 
-// 카드가 들어올 때의 효과: 숫자 세기와 폭죽. 다음 카드로 넘기면 하던 것을 버리고 새로 시작한다
+// 카드가 들어올 때의 효과: 숫자 세기, 표지에서는 폭죽. 다음 카드로 넘기면 하던 것을 버리고 새로 시작한다
 const COUNT_MS = 800;
 let fireworks = null;
 let countFrame = 0;
@@ -312,8 +308,8 @@ const enter = () => {
   cancelAnimationFrame(countFrame);
   progress.value = 1;
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const { tier, rank } = card.value;
-  fireworks.play(look.value.shots ?? (tier === 'top' || rank === 1 ? BIG : SMALL), card.value.prizes?.some((p) => p.lucky) ? CLOVER : look.value.colors ?? LIGHT);
+  if (card.value.key === 'cover') fireworks.play(FIREWORKS, FIREWORK_COLORS);
+  else fireworks.stop();
   if (!hero.value) return;
   progress.value = 0;
   let start = 0;
