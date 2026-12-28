@@ -25,9 +25,9 @@ npm run smoke           # 실제 런타임 스모크(임시 D1)
 ```
 src/            Vue 화면(GAS 판 그대로). src/gasShim.js 가 google.script.run 을 POST /api/rpc/<이름> 으로 잇는다. src/viewPaths.js = 메뉴별 주소(서버와 같이 씀)
 public/assets/  파비콘·홈 화면 아이콘·manifest·링크 미리보기 이미지(og.png). 빌드 파일은 dist/assets/app/
-server/         Pages Functions: app.js(라우터) auth.js(카카오 로그인) api.js(RPC = GAS WebAppController, 권한 검사) services/(GAS 서비스의 D1 판 + admin.js 계정 승인 + bot.js 인증봇 명령)
+server/         Pages Functions: app.js(라우터) auth.js(카카오 로그인) api.js(RPC = GAS WebAppController, 권한 검사) services/(GAS 서비스의 D1 판 + admin.js 계정 승인·회원 연결 + bot.js 인증봇 명령)
 functions/      Pages 진입점([[path]].js → server/app.js)
-migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름, 0004_bot_commands = 인증봇 명령 중복 방지, 0005 = 걸음수 기록, 0006 = 챗봇 문구)
+migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름, 0004_bot_commands = 인증봇 명령 중복 방지, 0005 = 걸음수 기록, 0006 = 챗봇 문구, 0007 = 계정에 연결된 회원)
 scripts/        seed.js(시트 CSV → D1), smoke.sh, sqlite.js(테스트용 스키마)
 test/           node:test (node:sqlite 위의 D1 대역)
 docs/           operations.md(운영 가이드) CHANGELOG.md(변경 이력) kakao-bot.md(인증봇 설계)
@@ -41,6 +41,6 @@ docs/           operations.md(운영 가이드) CHANGELOG.md(변경 이력) kaka
 - **카톡 대화 가져오기** (2.1.0): 운동 기록 탭에서 단톡방 내보내기 CSV 로 그 주 인증을 뽑아 검수 후 등록한다. 자세한 것은 [operations.md](docs/operations.md#카톡-대화로-운동-기록-가져오기).
 - **인증봇** (2.4.0~): 단톡방에서 `@인증봇 /운동인증` 양식처럼 멘션과 `/` 명령을 보내면 봇 폰이 `POST /api/bot/command` 로 넘기고, 서버가 기록을 등록·수정·취소한 뒤 이번 주 집계표를 답장한다. `JSOG_BOT_TOKEN` 이 없으면 꺼진다. 집계 머리줄 이모지는 주마다 바뀐다(크리스마스 주 🎅🏼). **챗봇 설정** 메뉴(`/phrases`)의 문구 그룹을 봇 앱 배치가 무작위로 보낸다(2.9.0). 설계는 [kakao-bot.md](docs/kakao-bot.md), 운영은 [operations.md](docs/operations.md#6-인증봇).
 - **메뉴별 주소** : `/dashboard` `/members` `/workouts` `/rewards` `/reports` `/logs` `/phrases` `/admins`. 새로고침·뒤로 가기·링크 공유가 그 메뉴로 간다. `/` 는 `/dashboard` 로, 뷰어가 `/members`·`/logs`·`/phrases`·`/admins` 로 오면 `/dashboard` 로 보낸다.
-- **연간 리포트** (2.15.0): **리포트** 메뉴(`/reports`)가 화면이 받은 기록으로 연도별 요약·종목 순위·회원별 리포트를 계산한다(`src/composables/report.js`, 집계 테이블 없음).
+- **연간 리포트** (2.15.0): **리포트** 메뉴(`/reports`)가 화면이 받은 기록으로 연도별 요약·종목 순위·내 리포트를 계산한다(`src/composables/report.js`, 집계 테이블 없음). **내 리포트** 는 관리자 탭에서 내 계정에 연결된 회원의 것만 보인다(2.16.0).
 - **테스트 모드** (2.15.0): 슈퍼어드민이 헤더의 **뷰어로 보기** 로 일반 뷰어 화면을 확인한다. 권한은 서버가 낮춘다. 자세한 것은 [operations.md](docs/operations.md#권한과-승인).
 - 날짜는 KST 벽시계 문자열로 저장한다(`YYYY-MM-DD`, `YYYY-MM-DD HH:mm:ss`). 화면이 받는 모양은 GAS 와 같다.

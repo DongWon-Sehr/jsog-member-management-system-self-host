@@ -97,7 +97,7 @@ const API = {
       return {
         members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, recentLogs,
         dashboardSummary: await dashboardSummary(db, activeMembers, rewards),
-        me: { nickname: user.nickname, role: user.role, ...(user.testMode && { testMode: true }) },
+        me: { nickname: user.nickname, role: user.role, memberId: user.member_id, ...(user.testMode && { testMode: true }) },
       };
     },
     null,
@@ -105,7 +105,8 @@ const API = {
   ],
 
   apiGetAdmins: [Admin.getAdmins, null, { withUser: true }],
-  apiSetAdminStatus: [Admin.setAdminStatus, (kakaoId, status) => ({ kakaoId, status }), { withUser: true }],
+  apiSetAdminStatus: [Admin.setAdminStatus, (kakaoId, status, memberId) => ({ kakaoId, status, memberId }), { withUser: true }],
+  apiSetAdminMember: [Admin.setAdminMember, (kakaoId, memberId) => ({ kakaoId, memberId })],
 };
 
 export const hasApi = (name) => Object.hasOwn(API, name);
