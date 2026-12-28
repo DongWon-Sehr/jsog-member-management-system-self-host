@@ -1,5 +1,8 @@
 <template>
   <div id="dashboard-page" class="space-y-0 pb-6">
+    <!-- 연말연초에만. 이미지 복사에는 넣지 않는다 -->
+    <YearRecap v-if="recapYear && !isCapturing" :year="recapYear" class="pb-4" />
+
     <!-- Unified Header Section -->
     <div class="sticky top-28 md:top-16 z-30 bg-white">
       <div class="px-6 py-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-indigo-50/30 rounded-t-3xl border-t border-x border-gray-100">
@@ -224,13 +227,16 @@
 
 <script setup>
 import { ref, onMounted, computed, watch, nextTick } from 'vue';
+import YearRecap from '../components/YearRecap.vue';
 import { useStore } from '../composables/useStore';
-import { isRestWeek } from '../composables/weekUtils';
+import { recapSeasonYear } from '../composables/recap';
+import { isRestWeek, todayIso } from '../composables/weekUtils';
 import { useScreenshot } from '../composables/useScreenshot';
 
 const { dashboardSummary, currentView, weeks, workoutRecords, members, activeMembers, membersOfWeek, hasJoinedBy, workoutLogs, selectedWeekId } = useStore();
 const isRefreshing = ref(false);
 const { captureElement, isCapturing } = useScreenshot();
+const recapYear = recapSeasonYear(todayIso());
 
 const showAllWeeklyRanking = ref(false);
 const showAllQuarterlyRanking = ref(false);

@@ -24,8 +24,6 @@
         <div class="flex items-center shrink-0 gap-2 sm:gap-4">
           <span class="text-xs text-gray-400 font-mono hidden sm:inline-block md:hidden xl:inline-block">v{{ appVersion }}</span>
 
-          <span v-if="me && !isSuperAdmin" class="px-2 py-1 rounded-lg bg-gray-100 text-gray-500 text-[10px] font-black tracking-tight whitespace-nowrap" :class="{ 'hidden sm:inline': testMode }" title="조회만 할 수 있습니다">보기 전용</span>
-
           <button v-if="isSuperAdmin" type="button" @click="setTestMode(true)" title="테스트 모드: 일반 뷰어에게 보이는 화면으로 봅니다" class="shrink-0 px-2 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-500 text-[11px] font-black tracking-tight whitespace-nowrap hover:bg-gray-50">
             <i class="ph-bold ph-flask"></i> 뷰어로 보기
           </button>
@@ -76,7 +74,7 @@ const ALL_NAVIGATION = [
   { name: '대시보드', id: 'Dashboard' },
   { name: '회원 관리', id: 'Members' },
   { name: '운동 기록', id: 'WorkoutRecords' },
-  { name: '리워드 관리', id: 'Rewards' },
+  { name: '리워드', id: 'Rewards' },
   { name: '리포트', id: 'Reports' },
   { name: '시스템 로그', id: 'Logs' },
   { name: '챗봇 설정', id: 'Phrases' },

@@ -18,6 +18,8 @@
       <div v-if="!report" class="py-24 text-center text-gray-400 font-bold">{{ isLoading ? '불러오는 중입니다.' : '인증 기록이 없습니다.' }}</div>
 
       <div v-else class="space-y-6 break-keep">
+        <YearRecap :year="year" />
+
         <div v-if="report.inProgress || report.gaps.length > 0" class="bg-amber-50 border border-amber-100 rounded-2xl px-5 py-4 text-xs font-bold text-amber-800 leading-relaxed space-y-1">
           <p v-if="report.inProgress">{{ year }}년은 진행 중입니다. 작년과의 비교는 작년 같은 주차까지만 셉니다.</p>
           <p v-if="emptyMonths">{{ emptyMonths }}은 상세 기록이 없어 종목·시간 집계에서 제외됩니다.</p>
@@ -111,8 +113,8 @@
               </div>
             </div>
             <div class="bg-white p-5 sm:p-8 rounded-3xl border border-gray-100 shadow-sm">
-              <h4 class="font-black text-gray-800 mb-4">{{ person.name }} 월별 인증 횟수</h4>
-              <div class="relative h-56"><canvas ref="personCanvas" role="img" :aria-label="`${person.name} ${year}년 월별 인증 횟수 막대그래프`"></canvas></div>
+              <h4 class="font-black text-gray-800 mb-4">내 월별 인증 횟수</h4>
+              <div class="relative h-56"><canvas ref="personCanvas" role="img" :aria-label="`내 ${year}년 월별 인증 횟수 막대그래프`"></canvas></div>
             </div>
             <p class="text-xs font-bold text-gray-400 leading-relaxed">
               순위는 {{ year }}년에 1회 이상 인증한 회원 기준이고 같은 값은 같은 순위입니다. 주 평균은 가입한 주부터 휴식주를 뺀 {{ person.weekCount }}주로 나눴습니다.
@@ -128,6 +130,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import YearRecap from '../components/YearRecap.vue';
 import { useStore } from '../composables/useStore';
 import { STEADY_TOP, TREND_MIN_MEMBERS, buildReport, reportYears } from '../composables/report';
 

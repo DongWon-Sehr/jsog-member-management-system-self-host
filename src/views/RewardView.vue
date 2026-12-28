@@ -8,7 +8,7 @@
           <div class="p-2 bg-indigo-100 text-indigo-600 rounded-xl shadow-sm">
             <i class="ph-bold ph-gift text-xl"></i>
           </div>
-          <h2 class="text-xl font-black text-gray-900 tracking-tight">리워드 관리</h2>
+          <h2 class="text-xl font-black text-gray-900 tracking-tight">리워드</h2>
           <button @click="isHeaderExpanded = !isHeaderExpanded" class="md:hidden p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all" :title="isHeaderExpanded ? '메뉴 접기' : '메뉴 펼치기'">
             <i class="ph-bold" :class="isHeaderExpanded ? 'ph-caret-up' : 'ph-caret-down'"></i>
           </button>
