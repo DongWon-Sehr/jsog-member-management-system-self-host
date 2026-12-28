@@ -41,7 +41,7 @@
                     <template v-else-if="card.key === 'count'">
                       <p class="mt-3 text-xl font-black">운동 인증했어요</p>
                       <p :class="SUB" class="mt-1">일주일에 평균 {{ card.weeklyAverage.toFixed(1) }}회</p>
-                      <p v-if="card.compare" :class="SUB">상위 {{ card.compare.percent }}% · 중간값 {{ card.compare.median.toLocaleString() }}회</p>
+                      <p v-if="card.compare" :class="SUB">{{ card.compare.percent ? `상위 ${card.compare.percent}% · ` : '' }}중간값 {{ card.compare.median.toLocaleString() }}회</p>
                       <p v-if="card.joinedMonth" class="mt-1 text-xs font-bold leading-relaxed">{{ card.joinedMonth }}월에 합류해서 연간 순위는 낮게 나와요. 너무 신경 쓰지 마세요!</p>
                       <div class="mt-4 rounded-2xl px-4 py-3" :class="card.tier === 'top' ? 'bg-amber-300 text-amber-950' : 'bg-black/20'">
                         <p class="text-base font-black"><i v-if="card.tier === 'top'" class="ph-fill ph-crown mr-1" aria-hidden="true"></i>{{ card.praise[0] }}</p>
@@ -54,7 +54,7 @@
 
                     <template v-else-if="card.key === 'time'">
                       <p class="mt-3 text-xl font-black">{{ card.missing ? '넘게 운동을 했어요' : '운동을 했어요' }}</p>
-                      <p v-if="card.compare" :class="SUB" class="mt-1">상위 {{ card.compare.percent }}% · 중간값 {{ timeOf(card.compare.median).join('') }}</p>
+                      <p v-if="card.compare" :class="SUB" class="mt-1">{{ card.compare.percent ? `상위 ${card.compare.percent}% · ` : '' }}중간값 {{ timeOf(card.compare.median).join('') }}</p>
                       <p v-if="card.compare && card.joinedMonth" class="text-xs font-bold">{{ card.joinedMonth }}월 합류 후 기록</p>
                       <div class="mt-5 rounded-2xl bg-black/20 px-4 py-3">
                         <p class="text-base font-black">일주일에 {{ card.missing ? '적어도' : '평균' }} {{ card.weeklyMinutes.toLocaleString() }}분</p>
@@ -357,11 +357,15 @@ const save = () => captureElement([{ id: 'recap-summary', bg: '#312e81' }], `jso
 
 // 뒤 화면은 inert 로 막아 초점이 창 밖으로 나가지 않게 한다(창은 #app 밖에 있다)
 const app = document.getElementById('app');
+let closing = false;
 const open = async () => {
+  closing = false;
   index.value = 0;
   isOpen.value = true;
   app.inert = true;
   window.addEventListener('keydown', onKeydown);
+  window.addEventListener('popstate', dismiss);
+  history.pushState(null, ''); // 뒤로 가기가 페이지를 떠나지 않고 카드만 닫게
   await nextTick();
   if (!dialog.value) return;
   dialog.value.focus();
@@ -373,11 +377,18 @@ const release = () => {
   fireworks?.stop();
   app.inert = false;
   window.removeEventListener('keydown', onKeydown);
+  window.removeEventListener('popstate', dismiss);
 };
-const close = () => {
+const dismiss = () => {
   isOpen.value = false;
   release();
   opener.value?.focus({ preventScroll: true });
+};
+/** 닫기 버튼·Esc 도 뒤로 가기로 닫는다(열 때 남긴 기록을 지우려고). 두 번 눌러도 한 번만 돌아간다. */
+const close = () => {
+  if (closing) return;
+  closing = true;
+  history.back();
 };
 onBeforeUnmount(() => { if (isOpen.value) release(); });
 </script>
