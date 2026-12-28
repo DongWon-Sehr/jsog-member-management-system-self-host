@@ -1,4 +1,4 @@
-// 돌아보기의 폭죽. 캔버스 하나에 그리고, 조각이 다 사라지면 스스로 멈춘다.
+// 돌아보기 표지의 폭죽. 캔버스 하나에 그리고, 조각이 다 사라지면 스스로 멈춘다.
 const GRAVITY = 420;
 const DRAG = 1.9;
 
@@ -25,21 +25,19 @@ export function createFireworks(canvas) {
       ctx.fillStyle = s.color;
       ctx.translate(s.x, s.y);
       ctx.rotate(s.turn + s.age * s.spin);
-      if (s.color.startsWith('#')) ctx.fillRect(-s.size / 2, -s.size, s.size, s.size * 2);
-      else ctx.fillText(s.color, 0, 0);
+      ctx.fillRect(-s.size / 2, -s.size, s.size, s.size * 2);
       ctx.restore();
     }
     frame = sparks.length ? requestAnimationFrame(draw) : 0;
   };
 
-  /** x, y = 0~1(화면 비율), power = 퍼지는 빠르기(px/s), colors = '#…' 색이나 이모지. */
+  /** x, y = 0~1(화면 비율), power = 퍼지는 빠르기(px/s). */
   const burst = (x, y, count, power, colors) => {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     const { clientWidth, clientHeight } = canvas;
     canvas.width = clientWidth * ratio;
     canvas.height = clientHeight * ratio;
     ctx.scale(ratio, ratio);
-    ctx.font = '20px sans-serif';
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
       const speed = power * (0.35 + Math.random() * 0.65);
