@@ -97,8 +97,9 @@ export function buildReport(data, year, today = todayIso()) {
   const startedWeeks = active.filter((w) => Number(w.year) === year && dayOf(w.start_date) <= today);
 
   // 진행 중인 해는 작년도 같은 주차까지만 잘라 비교한다
-  const lastDay = data.weeks.filter((w) => Number(w.year) === year).map((w) => dayOf(w.end_date)).sort().at(-1) ?? '';
-  const inProgress = Number(today.slice(0, 4)) <= year || today <= lastDay;
+  // 마지막 운동주가 끝나면 끝난 해다(뒤에 휴식주만 남아도). 12월 끝까지 주차가 없으면 아직 만드는 중으로 본다
+  const lastDayOf = (weeks) => weeks.filter((w) => Number(w.year) === year).map((w) => dayOf(w.end_date)).sort().at(-1) ?? '';
+  const inProgress = today <= lastDayOf(active) || (Number(today.slice(0, 4)) <= year && lastDayOf(data.weeks) < `${year}-12-28`);
   const cut = inProgress ? Math.max(0, ...startedWeeks.map(positionOf)) : Infinity;
   const comparable = (x) => inYear(year - 1)(x) && positionOf(x.week) <= cut;
   const prevYearCounts = allCounts.filter(inYear(year - 1));

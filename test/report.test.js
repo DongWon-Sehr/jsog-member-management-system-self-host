@@ -90,3 +90,12 @@ test('진행 중인 해: 작년은 같은 주차까지만 비교하고, 아직 �
   assert.deepEqual([done.inProgress, done.prevTotal, done.weekCount], [false, 7, 3]);
   assert.deepEqual(reportYears({ weeks: [], members: [], workoutRecords: [], workoutLogs: [] }), []);
 });
+
+test('끝난 해: 마지막 운동주가 끝난 다음 날부터. 뒤에 휴식주만 남은 것은 기다리지 않고, 12월 끝까지 주차가 없으면 진행 중', () => {
+  const work = week(2026, 12, 4, '2026-12-21', '2026-12-27');
+  const last = (isRest) => week(2026, 12, 5, '2026-12-28', '2027-01-03', isRest);
+  const open = (list, today) => build({ weeks: [W26, ...list] }, 2026, today).inProgress;
+  assert.deepEqual(['2026-12-27', '2026-12-28'].map((d) => open([work, last(true)], d)), [true, false]);
+  assert.deepEqual(['2026-12-28', '2027-01-03', '2027-01-04'].map((d) => open([work, last(false)], d)), [true, true, false]);
+  assert.deepEqual(['2026-12-28', '2027-01-01'].map((d) => open([work], d)), [true, false]);
+});
