@@ -49,8 +49,8 @@ async function linkableMember(db, kakaoId, memberId) {
 }
 
 /**
- * 승인(→ 뷰어)·거절·해제. 자기 자신은 못 바꾼다(마지막 SUPER_ADMIN 이 스스로 잠기는 것을 막는다).
- * 승인은 회원 연결(memberId, 없어도 됨)과 한 번에 저장하고, 거절·해제는 연결을 지운다(그 회원을 다른 계정에 연결할 수 있게).
+ * 승인(→ 뷰어)·거절·비활성화(둘 다 REJECTED). 자기 자신은 못 바꾼다(마지막 SUPER_ADMIN 이 스스로 잠기는 것을 막는다).
+ * 승인은 회원 연결(memberId, 없어도 됨)과 한 번에 저장하고, 거절·비활성화는 연결을 지운다(그 회원을 다른 계정에 연결할 수 있게).
  */
 export async function setAdminStatus(db, user, kakaoId, status, memberId) {
   if (!STATUSES.includes(status)) throw new Error(`알 수 없는 상태: ${status}`);
