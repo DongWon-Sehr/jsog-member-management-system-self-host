@@ -25,7 +25,7 @@
                 <span class="badge" :class="a.role === 'SUPER_ADMIN' ? 'badge-accent' : 'badge-gray'">{{ a.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span>
                 <span v-if="a.me" class="shrink-0 note">나</span>
               </div>
-              <p class="note"><span v-if="a.nickname && a.nickname !== nameOf(a)" class="block sm:inline truncate">카카오 {{ a.nickname }}<span class="hidden sm:inline"> · </span></span><span class="whitespace-nowrap">최근 로그인 {{ a.last_login_at.slice(0, 10) }}<span class="hidden min-[360px]:inline">{{ a.last_login_at.slice(10, 16) }}</span></span></p>
+              <p class="note"><span class="whitespace-nowrap">최근 로그인 {{ a.last_login_at.slice(0, 10) }}<span class="hidden min-[360px]:inline">{{ a.last_login_at.slice(10, 16) }}</span></span></p>
             </div>
             <AppMenu :items="menuOf(a)" :label="`${nameOf(a)} 계정 메뉴`" class="sm:order-last -mr-2" :class="{ invisible: !menuOf(a).length }" />
             <div class="w-full sm:w-auto min-[360px]:pl-[52px] sm:pl-0 flex sm:flex-row-reverse items-center gap-2">
