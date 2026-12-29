@@ -4,15 +4,11 @@
     <form v-if="target" :id="formId" class="space-y-5 pb-5" @submit.prevent="save">
       <div class="flex items-center gap-3 px-1">
         <AppAvatar :src="account ? account.profile_image : me.profileImage" class="h-14 w-14 text-2xl" />
-        <div class="min-w-0">
-          <p class="font-bold truncate">{{ target.name || target.nickname || '이름 없음' }}</p>
-          <p class="note truncate">카카오 닉네임 {{ target.nickname || '없음' }}</p>
-        </div>
+        <p class="min-w-0 font-bold truncate">{{ savedName || '이름 없음' }}</p>
       </div>
       <label class="block">
         <span class="field-label">이름</span>
-        <input v-model="name" type="text" maxlength="20" :placeholder="target.nickname" autocomplete="off" class="field" />
-        <span class="note block px-1 pt-1.5">비워 두면 카카오 닉네임으로 보여요.</span>
+        <input v-model="name" type="text" maxlength="20" placeholder="이름" autocomplete="off" class="field" />
       </label>
     </form>
     <template v-if="!account">
@@ -36,7 +32,7 @@
     </template>
     <template #footer>
       <button type="button" @click="emit('close')" class="btn btn-gray grow">닫기</button>
-      <button v-if="target" type="submit" :form="formId" :disabled="isSaving || name.trim() === (target?.name || '')" class="btn btn-primary grow">저장하기</button>
+      <button v-if="target" type="submit" :form="formId" :disabled="isSaving || !name.trim() || name.trim() === savedName" class="btn btn-primary grow">저장하기</button>
     </template>
   </AppModal>
 </template>
@@ -62,6 +58,7 @@ const { pushState, checkPush, enablePush, disablePush } = usePush();
 const appVersion = __APP_VERSION__;
 const formId = useId();
 const target = computed(() => props.account ?? me.value);
+const savedName = computed(() => target.value?.name || target.value?.nickname || '');
 const name = ref('');
 const isSaving = ref(false);
 const isPushBusy = ref(false);
@@ -74,7 +71,7 @@ const PUSH_NOTES = {
 
 watch(() => props.isOpen, (open) => {
   if (!open) return;
-  name.value = target.value?.name || '';
+  name.value = savedName.value;
   if (!props.account && isSuperAdmin.value) checkPush();
 });
 

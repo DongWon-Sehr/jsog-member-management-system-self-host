@@ -253,7 +253,7 @@ const handleModalDelete = async (id) => {
     .apiDeleteReward(id);
 };
 
-const { captureElement } = useScreenshot();
+const { captureElement, isCapturing } = useScreenshot();
 const takeScreenshot = () => captureElement(
   [{ id: 'gnb-capture' }, { id: 'reward-page' }],
   `jsog_rewards_${todayStamp()}.png`

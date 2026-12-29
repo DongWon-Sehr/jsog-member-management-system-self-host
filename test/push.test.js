@@ -10,21 +10,21 @@ const setup = async () => {
   return { app, admin, viewer: (await login(app, '2222')).cookie };
 };
 
-test('이름: 자기 것은 뷰어도, 남의 것은 슈퍼어드민만. 다시 로그인해도 남고 비우면 카카오 닉네임으로', async () => {
+test('이름: 자기 것은 뷰어도, 남의 것은 슈퍼어드민만. 처음에는 카카오 닉네임이 저장되고, 고치면 다시 로그인해도 남는다', async () => {
   const { app, admin, viewer } = await setup();
   const nameOf = async (id) => (await rpc(app, admin, 'apiGetAdmins')).body.data.find((a) => a.kakao_id === id).name;
   assert.equal((await rpc(app, viewer, 'apiSetMyName', '  도   윤 ')).body.data, '도 윤');
   await login(app, '2222');
   assert.equal(await nameOf('2222'), '도 윤');
-  assert.equal(await nameOf('1111'), null);
+  assert.equal(await nameOf('1111'), '닉1111');
   assert.equal((await rpc(app, viewer, 'apiLoadInitialData')).body.data.me.name, '도 윤');
   assert.match((await rpc(app, viewer, 'apiSetAdminName', '1111', 'x')).body.message, /보기 전용/);
   await rpc(app, admin, 'apiSetAdminName', '2222', '서연');
   assert.equal(await nameOf('2222'), '서연');
   assert.match((await rpc(app, admin, 'apiSetAdminName', '2222', '가'.repeat(21))).body.message, /20자/);
   assert.match((await rpc(app, admin, 'apiSetAdminName', '9999', 'x')).body.message, /찾을 수 없/);
-  await rpc(app, admin, 'apiSetAdminName', '2222', ' ');
-  assert.equal(await nameOf('2222'), null);
+  assert.match((await rpc(app, admin, 'apiSetAdminName', '2222', ' ')).body.message, /이름을 입력/);
+  assert.equal(await nameOf('2222'), '서연');
 });
 
 test('가입 신청 알림: 새 신청 때만 슈퍼어드민 기기로, 서명이 맞고, 없어진 기기는 지운다', async (t) => {

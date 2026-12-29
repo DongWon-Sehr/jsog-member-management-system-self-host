@@ -385,7 +385,7 @@ const openLogModal = (memberId) => {
   isLogModalOpen.value = true;
 };
 
-const { captureElement } = useScreenshot();
+const { captureElement, isCapturing } = useScreenshot();
 const takeScreenshot = () => {
   if (!currentWeekData.value) return;
   captureElement(

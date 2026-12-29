@@ -96,6 +96,13 @@ body::before {
   background: linear-gradient(to bottom, rgb(242 242 247 / 0.92) 50%, rgb(242 242 247 / 0));
   -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent);
 }
+/* 홈 화면 앱(아이폰)의 상태 막대 띠에는 화면이 비칠 수 없다: 내용이 띠에 닿기 전에 바탕색으로 다 사라지게 한다 */
+@media (max-width: 1023px) {
+  .glass-bar::before {
+    background: linear-gradient(to bottom, var(--canvas) 24px, rgb(242 242 247 / 0.94) calc(100% - 26px), rgb(242 242 247 / 0));
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent);
+  }
+}
 @supports (animation-timeline: scroll()) {
   .glass-bar::before { animation: m-fade-in linear both; animation-timeline: scroll(root); animation-range: 0 28px; }
 }
