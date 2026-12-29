@@ -16,7 +16,7 @@
       <div class="tools glass-capsule">
         <button v-if="isSuperAdmin" type="button" @click="isPlannerOpen = true" class="tbtn" title="연간 주차 셋업" aria-label="연간 주차 셋업"><i class="ph ph-gear" aria-hidden="true"></i></button>
         <button v-if="isSuperAdmin" type="button" @click="isKakaoImportOpen = true" :disabled="!currentWeekData || isRestWeek(currentWeekData)" class="tbtn" title="카톡 대화로 이 주차 기록 가져오기" aria-label="카톡 대화로 이 주차 기록 가져오기"><i class="ph ph-chat-circle-text" aria-hidden="true"></i></button>
-        <button type="button" @click="takeScreenshot" :disabled="!currentWeekData" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph ph-camera" aria-hidden="true"></i></button>
+        <button type="button" @click="takeScreenshot" :disabled="!currentWeekData" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph" :class="isCapturing ? 'ph-circle-notch animate-spin' : 'ph-camera'" aria-hidden="true"></i></button>
         <button type="button" @click="downloadCsv" :disabled="!currentWeekData" class="tbtn" title="CSV 다운로드" aria-label="CSV 다운로드"><i class="ph ph-download-simple" aria-hidden="true"></i></button>
       </div>
       <template #below>

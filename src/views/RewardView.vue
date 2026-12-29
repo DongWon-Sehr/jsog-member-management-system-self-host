@@ -6,7 +6,7 @@
       <button v-if="isSuperAdmin" type="button" @click="openAddModal" class="btn btn-primary no-capture"><i class="ph-bold ph-plus" aria-hidden="true"></i>지급 등록</button>
       <div class="tools glass-capsule">
         <button type="button" @click="fetchRewards" :disabled="isLoading" class="tbtn" title="로그 새로고침" aria-label="로그 새로고침"><i class="ph ph-arrows-clockwise" :class="{ 'animate-spin': isLoading }" aria-hidden="true"></i></button>
-        <button type="button" @click="takeScreenshot" :disabled="rewards.length === 0" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph ph-camera" aria-hidden="true"></i></button>
+        <button type="button" @click="takeScreenshot" :disabled="rewards.length === 0" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph" :class="isCapturing ? 'ph-circle-notch animate-spin' : 'ph-camera'" aria-hidden="true"></i></button>
         <button type="button" @click="downloadCsv" :disabled="rewards.length === 0" class="tbtn" title="CSV 다운로드" aria-label="CSV 다운로드"><i class="ph ph-download-simple" aria-hidden="true"></i></button>
       </div>
       <template #below>

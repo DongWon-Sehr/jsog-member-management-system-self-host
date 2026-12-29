@@ -7,14 +7,14 @@
         <button type="button" @click="nextWeek" class="tbtn" title="다음 주차" aria-label="다음 주차" :disabled="isRefreshing"><i class="ph-bold ph-caret-right" aria-hidden="true"></i></button>
       </div>
       <div class="tools glass-capsule">
-        <button type="button" @click="takeScreenshot" :disabled="isRefreshing" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph ph-camera" aria-hidden="true"></i></button>
+        <button type="button" @click="takeScreenshot" :disabled="isRefreshing" class="tbtn" title="이미지 복사" aria-label="이미지 복사"><i class="ph" :class="isCapturing ? 'ph-circle-notch animate-spin' : 'ph-camera'" aria-hidden="true"></i></button>
         <button type="button" @click="fullReload" class="tbtn" title="새로고침" aria-label="새로고침"><i class="ph ph-arrows-clockwise" :class="{ 'animate-spin': isRefreshing }" aria-hidden="true"></i></button>
       </div>
     </PageHeader>
 
     <div class="space-y-4">
       <!-- 연말연초에만. 이미지 복사에는 넣지 않는다 -->
-      <YearRecap v-if="recapYear && !isCapturing" :year="recapYear" />
+      <YearRecap v-if="recapYear" :year="recapYear" class="no-capture" />
 
       <!-- Summary Stats -->
       <div class="grid grid-cols-1 md:grid-cols-3 group-box list stats">
