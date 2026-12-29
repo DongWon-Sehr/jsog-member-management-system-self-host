@@ -40,13 +40,13 @@ export async function getAdmins(db, user) {
 export const getPendingAdmins = async (db) =>
   (await rows(db.prepare("SELECT COALESCE(name, nickname) AS name FROM admins WHERE status = 'PENDING' ORDER BY created_at DESC"))).map((a) => a.name || '이름 없음');
 
-/** 앱에서 쓰는 이름. 저장된 이름을 돌려준다. */
+/** 앱에서 쓰는 이름. 저장된 이름을 돌려준다. 회원이 연결된 계정은 회원 이름을 쓰므로 고칠 수 없다. */
 export async function setAdminName(db, kakaoId, name) {
   const value = text(name).replace(/\s+/g, ' ').trim();
   if (!value) throw new Error('이름을 입력해 주세요.');
   if ([...value].length > 20) throw new Error('이름은 20자까지 쓸 수 있습니다.');
-  const r = await db.prepare('UPDATE admins SET name = ?, updated_at = ? WHERE kakao_id = ?').bind(value, nowKst(), text(kakaoId)).run();
-  if (r.meta.changes === 0) throw new Error('계정을 찾을 수 없습니다.');
+  const r = await db.prepare('UPDATE admins SET name = ?, updated_at = ? WHERE kakao_id = ? AND member_id IS NULL').bind(value, nowKst(), text(kakaoId)).run();
+  if (r.meta.changes === 0) throw new Error('계정이 없거나, 연결된 회원 이름을 쓰는 계정이라 고칠 수 없습니다.');
   return value;
 }
 

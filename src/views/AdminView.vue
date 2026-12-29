@@ -25,9 +25,9 @@
                 <span class="badge" :class="a.role === 'SUPER_ADMIN' ? 'badge-accent' : 'badge-gray'">{{ a.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span>
                 <span v-if="a.me" class="shrink-0 note">나</span>
               </div>
-              <p class="note"><template v-if="a.nickname && a.nickname !== nameOf(a)">카카오 {{ a.nickname }} · </template><span class="whitespace-nowrap">최근 로그인 {{ a.last_login_at.slice(0, 10) }}<span class="hidden min-[360px]:inline">{{ a.last_login_at.slice(10, 16) }}</span></span></p>
+              <p class="note"><span v-if="a.nickname && a.nickname !== nameOf(a)" class="block sm:inline truncate">카카오 {{ a.nickname }}<span class="hidden sm:inline"> · </span></span><span class="whitespace-nowrap">최근 로그인 {{ a.last_login_at.slice(0, 10) }}<span class="hidden min-[360px]:inline">{{ a.last_login_at.slice(10, 16) }}</span></span></p>
             </div>
-            <AppMenu :items="menuOf(a)" :label="`${nameOf(a)} 계정 메뉴`" class="sm:order-last -mr-2" />
+            <AppMenu :items="menuOf(a)" :label="`${nameOf(a)} 계정 메뉴`" class="sm:order-last -mr-2" :class="{ invisible: !menuOf(a).length }" />
             <div class="w-full sm:w-auto min-[360px]:pl-[52px] sm:pl-0 flex sm:flex-row-reverse items-center gap-2">
               <AppSelect v-model="a.member_id" @change="saveMember(a)" :options="memberOptions(a)" :disabled="isSaving" searchable :aria-label="`${nameOf(a)} 계정에 연결된 회원`" class="pill-pick" />
               <template v-if="a.status !== 'APPROVED'">
@@ -57,16 +57,18 @@ import MemberTabs from '../components/MemberTabs.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
 
 const { alert, confirm } = useDialog();
-const { sortedMembers, me } = useStore();
+const { sortedMembers, memberMap, me } = useStore();
 const admins = ref([]);
 const isLoading = ref(false);
 const isSaving = ref(false);
 const editing = ref(null);
 const { syncBadge } = usePush();
 
-const nameOf = (a) => a.name || a.nickname || '이름 없음';
+// 승인된 계정에 회원이 연결돼 있으면 회원 이름을 쓰고 고칠 수 없다(대기 중에 골라 둔 회원은 아직 연결 전)
+const linkedName = (a) => (a.status === 'APPROVED' && memberMap.value[a.member_id]?.name) || '';
+const nameOf = (a) => linkedName(a) || a.name || a.nickname || '이름 없음';
 const menuOf = (a) => [
-  { label: '이름 수정', icon: 'ph-pencil-simple', run: () => { editing.value = a; } },
+  ...(linkedName(a) ? [] : [{ label: '이름 수정', icon: 'ph-pencil-simple', run: () => { editing.value = a; } }]),
   ...(a.status === 'APPROVED' && !a.me ? [{ label: '비활성화', icon: 'ph-prohibit', danger: true, run: () => setStatus(a, 'REJECTED') }] : []),
 ];
 // 마이페이지에서 고친 이름을 목록에도
@@ -130,7 +132,7 @@ const LABELS = { APPROVED: '승인', REJECTED: '거절' };
 
 const setStatus = async (a, status) => {
   const revoke = a.status === 'APPROVED' && status === 'REJECTED';
-  const name = a.name || a.nickname || '이 계정';
+  const name = nameOf(a);
   const memberId = a.member_id;
   const member = sortedMembers.value.find((m) => m.id === memberId);
   const ok = await confirm({
