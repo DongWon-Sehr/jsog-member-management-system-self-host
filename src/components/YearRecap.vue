@@ -1,12 +1,13 @@
 <template>
   <div v-if="hasRecords">
-    <button ref="opener" type="button" aria-haspopup="dialog" @click="open" class="group-box w-full flex items-center gap-4 text-left px-5 py-4 break-keep">
-      <span class="app-icon" aria-hidden="true"><i class="ph-fill ph-play"></i></span>
+    <button ref="opener" type="button" aria-haspopup="dialog" @click="open" class="recap-entry w-full flex items-center gap-4 text-left px-5 py-5 break-keep">
+      <i class="recap-entry-mark ph-fill ph-confetti" aria-hidden="true"></i>
+      <span class="app-icon app-icon-glass" aria-hidden="true"><i class="ph-fill ph-play"></i></span>
       <span class="min-w-0 flex-1">
-        <span class="block box-title">{{ year }} 돌아보기</span>
-        <span class="block note">{{ year }}년 운동 기록, 카드로 넘겨 봐요</span>
+        <span class="block text-xl font-bold tracking-tight">{{ year }} 돌아보기</span>
+        <span class="block mt-0.5 text-[13px] leading-[18px] font-medium">{{ year }}년 운동 기록, 카드로 넘겨 봐요</span>
       </span>
-      <i class="chev ph-bold ph-caret-right" aria-hidden="true"></i>
+      <i class="ph-bold ph-caret-right text-lg leading-none" aria-hidden="true"></i>
     </button>
 
     <Teleport to="body">

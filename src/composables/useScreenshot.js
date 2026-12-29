@@ -14,13 +14,13 @@ const loadSnapdom = () => {
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 const loadImage = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 
-export const showToast = (text) => {
+export const showToast = (text, ms = 2200) => {
   const el = document.createElement('div');
   el.textContent = text;
   el.className = 'toast';
   el.setAttribute('role', 'status');
   document.body.appendChild(el);
-  setTimeout(() => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 200); }, 2200);
+  setTimeout(() => { el.classList.add('is-leaving'); setTimeout(() => el.remove(), 200); }, ms);
 };
 
 const saveFile = (blob, filename) => {
@@ -35,10 +35,11 @@ const saveFile = (blob, filename) => {
 const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /** Saves a PNG. iOS puts downloads in the Files app, so there it opens the share sheet, whose 이미지 저장 goes to Photos. */
-export async function saveImage(blob, filename) {
+export async function saveImage(blob, filename, savedText = '이미지를 저장했어요') {
   const files = [new File([blob], filename, { type: 'image/png' })];
   if (isIos() && navigator.canShare?.({ files })) {
     try {
+      showToast('이미지 저장을 누르면 사진첩에 들어가요', 6000); // 공유 창은 아래쪽만 덮어 위에 보인다
       await navigator.share({ files });
       return;
     } catch (err) {
@@ -47,7 +48,7 @@ export async function saveImage(blob, filename) {
     }
   }
   saveFile(blob, filename);
-  showToast('이미지를 저장했어요');
+  showToast(savedText);
 }
 
 /**
@@ -61,7 +62,8 @@ export function useScreenshot() {
   const SEGMENT_GAP = 24;
   const CAPTURE_WIDTH = 1280; // xl breakpoint = max-w-7xl: from here on the PC layout no longer changes with width
   // display:none 이어도 아이콘 글꼴은 그려진다. 이미지에서 뺄 것은 snapdom 에도 알린다
-  const SHOT = { scale: SCALE, embedFonts: true, iconFonts: [/phosphor/i], exclude: ['.no-capture', '.stepper .picker > i'], excludeMode: 'remove' };
+  // dpr 1: 화면 배율(아이폰 3배)까지 곱하면 iOS 캔버스 한도(1,677만 픽셀)를 넘는다
+  const SHOT = { scale: SCALE, dpr: 1, embedFonts: true, iconFonts: [/phosphor/i], exclude: ['.no-capture', '.stepper .picker > i'], excludeMode: 'remove' };
   // At fractional browser zoom the SVG clone rasterizes text wider and re-wraps lines
   const NO_WRAP_CSS = '.capturing, .capturing * { flex-wrap: nowrap !important; white-space: nowrap !important; }';
 
@@ -111,7 +113,7 @@ export function useScreenshot() {
       try {
         const urls = [];
         for (const el of document.querySelectorAll('.capturing')) {
-          const r = await snapdom(el, { backgroundColor: el.dataset.bg || '${PAGE_BG}', scale: ${SCALE}, embedFonts: true, iconFonts: [/phosphor/i], exclude: ${JSON.stringify(SHOT.exclude)}, excludeMode: 'remove' });
+          const r = await snapdom(el, { backgroundColor: el.dataset.bg || '${PAGE_BG}', scale: ${SCALE}, dpr: 1, embedFonts: true, iconFonts: [/phosphor/i], exclude: ${JSON.stringify(SHOT.exclude)}, excludeMode: 'remove' });
           urls.push((await r.toCanvas()).toDataURL('image/png'));
         }
         window.__resolveCaps(urls);
@@ -135,13 +137,14 @@ export function useScreenshot() {
     try { return copy.toBase64Image(); } finally { copy.destroy(); }
   };
 
-  // Render clones in an off-screen iframe sized to PC width so Tailwind's md:/lg: media queries
+  // Render clones in an invisible iframe sized to PC width so Tailwind's md:/lg: media queries
   // fire (they key off the iframe's own viewport), then snapshot the PC layout from inside it.
   // Canvases don't survive copying, so each is swapped for an <img> of the chart redrawn at PC size.
   const capturePcView = async (targets) => {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
-    iframe.style.cssText = `position:fixed;left:-${CAPTURE_WIDTH * 2}px;top:0;width:${CAPTURE_WIDTH}px;height:10px;border:0`;
+    // Safari runs an off-screen iframe's animation frames once every 10 s, so it sits transparent on the screen instead
+    iframe.style.cssText = `position:fixed;left:0;top:0;opacity:0;pointer-events:none;width:${CAPTURE_WIDTH}px;height:10px;border:0`;
     document.body.appendChild(iframe);
     try {
       const idoc = iframe.contentDocument;
@@ -227,6 +230,21 @@ export function useScreenshot() {
     }
   };
 
+  const renderImage = async (targets) => {
+    await nextTick(); // let views re-render for capture (e.g. expanded dashboard rankings)
+    const snapdom = await loadSnapdom();
+    let blob = null;
+    if (window.innerWidth < CAPTURE_WIDTH) {
+      blob = await capturePcView(targets).catch(err => {
+        console.error('PC-view capture failed, using in-place:', err);
+        return null;
+      });
+    }
+    if (!blob) blob = await captureInPlace(targets, snapdom);
+    if (!blob) throw new Error('Failed to render capture image.');
+    return blob;
+  };
+
   /**
    * Captures the segments into one PNG and copies it to the clipboard.
    * Falls back to a file download when clipboard image writes are blocked.
@@ -240,25 +258,14 @@ export function useScreenshot() {
     if (targets.length === 0 || isCapturing.value) return;
     isCapturing.value = true;
     try {
-      await nextTick(); // let views re-render for capture (e.g. expanded dashboard rankings)
-      const snapdom = await loadSnapdom();
-      let blob = null;
-      if (window.innerWidth < CAPTURE_WIDTH) {
-        blob = await capturePcView(targets).catch(err => {
-          console.error('PC-view capture failed, using in-place:', err);
-          return null;
-        });
-      }
-      if (!blob) blob = await captureInPlace(targets, snapdom);
-      if (!blob) throw new Error('Failed to render capture image.');
-
+      const image = renderImage(targets);
       try {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        // Safari allows the clipboard only during the tap, so ask now and hand over the image when it is ready
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': image })]);
         showToast('이미지를 클립보드에 복사했어요');
       } catch (clipboardErr) {
-        // Clipboard image writes are blocked in some browsers (notably iOS Safari); download instead
-        saveFile(blob, filename);
-        showToast('클립보드 복사가 막혀 이미지로 저장했어요');
+        console.error('Clipboard write failed:', clipboardErr);
+        await saveImage(await image, filename, '클립보드 복사가 막혀 이미지로 저장했어요');
       }
     } catch (err) {
       console.error('Screenshot failed:', err);
