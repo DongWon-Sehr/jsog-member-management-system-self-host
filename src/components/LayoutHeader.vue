@@ -30,7 +30,7 @@
     <button type="button" @click="reloadApp" class="brand" title="새로고침"><i class="ph-bold ph-barbell" aria-hidden="true"></i><span>주삼오공 <span class="hidden min-[400px]:inline text-[color:var(--accent)]">Admin</span></span></button>
     <div class="flex items-center gap-2 min-w-0">
       <ViewAsControl class="max-w-[11rem]" @view-as="emit('view-as')" />
-      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" title="마이페이지" aria-label="마이페이지" class="tbtn !w-11 -mr-2 !text-[15px] font-bold">MY</button>
+      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" title="마이페이지" aria-label="마이페이지" class="btn btn-gray shrink-0 relative !w-9 !h-9 !min-h-0 !p-0 !text-[13px] before:absolute before:-inset-1 before:content-['']">MY</button>
     </div>
   </header>
   <nav aria-label="메뉴" class="tabbar glass-capsule">

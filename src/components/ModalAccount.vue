@@ -1,6 +1,6 @@
 <template>
   <!-- account 가 있으면 그 계정의 이름 수정(슈퍼어드민), 없으면 마이페이지 -->
-  <AppModal :open="isOpen" :title="account ? '이름 수정' : '마이페이지'" @close="emit('close')">
+  <AppModal :open="isOpen" :title="account ? '이름 수정' : '마이페이지'" :backdrop-close="!account" @close="emit('close')">
     <form v-if="target && canRename" :id="formId" class="space-y-5 pb-5" @submit.prevent="save">
       <div v-if="account" class="flex items-center gap-3 px-1">
         <AppAvatar :src="account.profile_image" class="h-14 w-14 text-2xl" />
