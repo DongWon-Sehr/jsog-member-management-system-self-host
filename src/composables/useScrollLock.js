@@ -4,6 +4,9 @@ import { watch, onUnmounted, isRef } from 'vue';
 let locks = 0;
 let scrollPosition = 0;
 
+/** 아이폰 상태 막대 띠의 색(홈 화면 앱). 비우면 바탕색으로 돌아간다. */
+export const setThemeColor = (color = '#f2f2f7') => document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+
 export function useScrollLock(isOpenProp) {
   let isLocked = false;
 
@@ -11,6 +14,7 @@ export function useScrollLock(isOpenProp) {
     if (isLocked) return;
     isLocked = true;
     if (locks++) return;
+    setThemeColor('#bdbdc1'); // 바탕에 --scrim 을 씌운 색(style.css 의 html:has(.scrim))
     scrollPosition = window.scrollY || document.documentElement.scrollTop;
     document.body.style.setProperty('overflow', 'hidden', 'important');
     document.body.style.setProperty('position', 'fixed', 'important');
@@ -22,6 +26,7 @@ export function useScrollLock(isOpenProp) {
     if (!isLocked) return;
     isLocked = false;
     if (--locks) return;
+    setThemeColor();
     document.body.style.removeProperty('overflow');
     document.body.style.removeProperty('position');
     document.body.style.removeProperty('top');

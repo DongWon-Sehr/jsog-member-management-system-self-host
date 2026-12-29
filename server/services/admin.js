@@ -31,20 +31,33 @@ export const getApprovedUser = (db, kakaoId) => db.prepare("SELECT * FROM admins
 /** 대기 → 승인됨 → 거절 순, 각 안에서는 최근 로그인 순. me = 지금 보는 사람. */
 export async function getAdmins(db, user) {
   const list = await rows(
-    db.prepare("SELECT kakao_id, nickname, profile_image, role, status, member_id, created_at, last_login_at FROM admins ORDER BY CASE status WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END, last_login_at DESC"),
+    db.prepare("SELECT kakao_id, name, nickname, profile_image, role, status, member_id, created_at, last_login_at FROM admins ORDER BY CASE status WHEN 'PENDING' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END, last_login_at DESC"),
   );
   return list.map((a) => ({ ...a, me: a.kakao_id === user.kakao_id }));
+}
+
+/** 승인 대기 중인 이름들, 최근 신청이 먼저(알림 문구와 앱 아이콘 숫자). */
+export const getPendingAdmins = async (db) =>
+  (await rows(db.prepare("SELECT COALESCE(name, nickname) AS name FROM admins WHERE status = 'PENDING' ORDER BY created_at DESC"))).map((a) => a.name || '이름 없음');
+
+/** 앱에서 쓰는 이름. 비우면 카카오 닉네임으로 돌아간다. 저장된 이름(또는 null)을 돌려준다. */
+export async function setAdminName(db, kakaoId, name) {
+  const value = text(name).replace(/\s+/g, ' ').trim() || null;
+  if (value && [...value].length > 20) throw new Error('이름은 20자까지 쓸 수 있습니다.');
+  const r = await db.prepare('UPDATE admins SET name = ?, updated_at = ? WHERE kakao_id = ?').bind(value, nowKst(), text(kakaoId)).run();
+  if (r.meta.changes === 0) throw new Error('계정을 찾을 수 없습니다.');
+  return value;
 }
 
 /** 이 계정에 연결할 회원 id. 비었으면 null, 없는 회원이거나 다른 계정에 연결돼 있으면 오류. */
 async function linkableMember(db, kakaoId, memberId) {
   if (!text(memberId)) return null;
   const member = await db
-    .prepare('SELECT m.id, a.kakao_id, a.nickname FROM member m LEFT JOIN admins a ON a.member_id = m.id AND a.kakao_id <> ? WHERE m.id = ?')
+    .prepare('SELECT m.id, a.kakao_id, COALESCE(a.name, a.nickname) AS account FROM member m LEFT JOIN admins a ON a.member_id = m.id AND a.kakao_id <> ? WHERE m.id = ?')
     .bind(text(kakaoId), text(memberId))
     .first();
   if (!member) throw new Error('회원을 찾을 수 없습니다.');
-  if (member.kakao_id) throw new Error(`이미 다른 계정(${member.nickname || '이름 없음'})에 연결된 회원입니다.`);
+  if (member.kakao_id) throw new Error(`이미 다른 계정(${member.account || '이름 없음'})에 연결된 회원입니다.`);
   return member.id;
 }
 

@@ -1,6 +1,6 @@
 <template>
   <div class="shell">
-    <LayoutHeader @view-as="isViewAsOpen = true" />
+    <LayoutHeader @view-as="isViewAsOpen = true" @my-page="isMyPageOpen = true" />
 
     <main class="shell-main">
       <transition name="fade" mode="out-in">
@@ -27,6 +27,7 @@
     <!-- Global Dialog -->
     <GlobalDialog />
     <ModalViewAs :isOpen="isViewAsOpen" @close="isViewAsOpen = false" />
+    <ModalAccount :isOpen="isMyPageOpen" @close="isMyPageOpen = false" />
   </div>
 </template>
 
@@ -35,9 +36,11 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { VIEW_PATHS, DEFAULT_VIEW, SUPER_ADMIN_VIEWS, viewOfPath } from './viewPaths.js';
 import LayoutHeader from './components/LayoutHeader.vue';
 import GlobalDialog from './components/GlobalDialog.vue';
+import ModalAccount from './components/ModalAccount.vue';
 import ModalViewAs from './components/ModalViewAs.vue';
 import { useStore } from './composables/useStore';
 import { useGas } from './composables/useGas';
+import { usePush } from './composables/usePush';
 
 import Dashboard from './views/DashboardView.vue';
 import Members from './views/MemberView.vue';
@@ -53,6 +56,16 @@ const { call } = useGas();
 
 // 뷰어로 보기(테스트 모드): 누구로 볼지 고르는 창
 const isViewAsOpen = ref(false);
+const isMyPageOpen = ref(false);
+
+// 앱을 열거나 다시 볼 때마다 앱 아이콘 숫자를 승인 대기 인원에 맞춘다
+const { syncBadge } = usePush();
+const refreshBadge = () => {
+  if (isSuperAdmin.value && document.visibilityState === 'visible') syncBadge().catch(console.error);
+};
+watch(isSuperAdmin, refreshBadge);
+document.addEventListener('visibilitychange', refreshBadge);
+onUnmounted(() => document.removeEventListener('visibilitychange', refreshBadge));
 
 const phraseInterval = ref(null);
 const LOADING_EMOJIS = ['🏃', '🏋️', '🧘', '🚴', '🏊', '🤸', '🎾', '⚽'];

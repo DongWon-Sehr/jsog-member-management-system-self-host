@@ -196,14 +196,14 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useStore } from '../composables/useStore';
 import { buildReport, reportYears } from '../composables/report';
 import { WHO_WEEKLY_MINUTES, buildRecap, findPrizes, findWins } from '../composables/recap';
 import { createFireworks } from '../composables/fireworks';
 import { saveImage, showToast } from '../composables/useScreenshot';
 import { drawRecapSummary } from '../composables/recapImage';
-import { useScrollLock } from '../composables/useScrollLock';
+import { setThemeColor, useScrollLock } from '../composables/useScrollLock';
 
 const props = defineProps({ year: { type: Number, required: true } });
 const { weeks, workoutRecords, workoutLogs, sortedMembers, rewards, me } = useStore();
@@ -216,20 +216,20 @@ const ROUND_BUTTON = 'w-11 h-11 rounded-full flex items-center justify-center ho
 // 표지의 폭죽: [ms, 왼쪽(0~1), 위(0~1), 조각 수, 세기]
 const FIREWORKS = [[250, 0.3, 0.28, 55, 460], [950, 0.75, 0.22, 55, 460], [1700, 0.5, 0.4, 75, 540]];
 const FIREWORK_COLORS = ['#fcd34d', '#f9a8d4', '#7dd3fc', '#ffffff'];
-// 남색·파랑 한 계열로 두고 수상 카드만 금색. 어두운 카드의 강조는 모두 amber-300
+// bar = bg 의 맨 위 색(아이폰 상태 막대 띠). 남색·파랑 한 계열로 두고 수상 카드만 금색. 어두운 카드의 강조는 모두 amber-300
 const LOOKS = {
-  cover: { bg: 'from-indigo-600 to-indigo-950', icon: 'ph-barbell' },
-  count: { bg: 'from-blue-700 to-indigo-950', icon: 'ph-check-circle' },
-  time: { bg: 'from-sky-800 to-blue-950', icon: 'ph-timer' },
-  favorite: { bg: 'from-indigo-700 to-slate-900', icon: 'ph-heart' },
-  month: { bg: 'from-blue-800 to-slate-900', icon: 'ph-fire' },
-  quarterWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-trophy', ink: 'text-amber-950' },
-  monthWins: { bg: 'from-amber-300 to-amber-500', icon: 'ph-medal', ink: 'text-amber-950' },
-  prizes: { bg: 'from-amber-300 to-amber-500', icon: 'ph-gift', ink: 'text-amber-950' },
-  rank: { bg: 'from-indigo-700 to-indigo-950', icon: 'ph-ranking' },
-  growth: { bg: 'from-indigo-700 to-indigo-950', icon: 'ph-trend-up' },
-  club: { bg: 'from-slate-600 to-slate-900', icon: 'ph-users-three' },
-  summary: { bg: 'from-indigo-900 to-indigo-950', icon: 'ph-confetti' },
+  cover: { bar: '#4f46e5', bg: 'from-indigo-600 to-indigo-950', icon: 'ph-barbell' },
+  count: { bar: '#1d4ed8', bg: 'from-blue-700 to-indigo-950', icon: 'ph-check-circle' },
+  time: { bar: '#075985', bg: 'from-sky-800 to-blue-950', icon: 'ph-timer' },
+  favorite: { bar: '#4338ca', bg: 'from-indigo-700 to-slate-900', icon: 'ph-heart' },
+  month: { bar: '#1e40af', bg: 'from-blue-800 to-slate-900', icon: 'ph-fire' },
+  quarterWins: { bar: '#fcd34d', bg: 'from-amber-300 to-amber-500', icon: 'ph-trophy', ink: 'text-amber-950' },
+  monthWins: { bar: '#fcd34d', bg: 'from-amber-300 to-amber-500', icon: 'ph-medal', ink: 'text-amber-950' },
+  prizes: { bar: '#fcd34d', bg: 'from-amber-300 to-amber-500', icon: 'ph-gift', ink: 'text-amber-950' },
+  rank: { bar: '#4338ca', bg: 'from-indigo-700 to-indigo-950', icon: 'ph-ranking' },
+  growth: { bar: '#4338ca', bg: 'from-indigo-700 to-indigo-950', icon: 'ph-trend-up' },
+  club: { bar: '#475569', bg: 'from-slate-600 to-slate-900', icon: 'ph-users-three' },
+  summary: { bar: '#312e81', bg: 'from-indigo-900 to-indigo-950', icon: 'ph-confetti' },
 };
 
 const data = computed(() => ({ weeks: weeks.value, workoutRecords: workoutRecords.value, workoutLogs: workoutLogs.value, members: sortedMembers.value }));
@@ -252,6 +252,7 @@ const cards = computed(() => {
 const byKey = computed(() => Object.fromEntries(cards.value.map((c) => [c.key, c])));
 const card = computed(() => cards.value[index.value]);
 const look = computed(() => LOOKS[card.value.key]);
+watch([isOpen, look], () => { if (isOpen.value) setThemeColor(look.value.bar); });
 const owner = computed(() => (byKey.value.cover.name ? `${byKey.value.cover.name}님의` : '주삼오공의'));
 const isLast = computed(() => index.value === cards.value.length - 1);
 

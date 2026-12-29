@@ -66,6 +66,10 @@ body::before {
     radial-gradient(60vw 60vh at 85% 100%, rgb(214 200 255 / 0.45), transparent 70%),
     radial-gradient(50vw 50vh at 0% 95%, rgb(190 232 220 / 0.42), transparent 70%);
 }
+/* 홈 화면 앱(아이폰)은 상태 막대 띠를 theme-color 단색으로 칠한다: 화면 맨 위가 같은 색에서 시작해야 끊겨 보이지 않는다 */
+@media (max-width: 1023px) {
+  body::after { content: ''; position: fixed; inset: 0 0 auto; height: 180px; z-index: -1; pointer-events: none; background: linear-gradient(var(--canvas) 8%, rgb(242 242 247 / 0)); }
+}
 .font-mono, .list, .stat-value, .badge, .page-sub, .sheet-sub { font-variant-numeric: tabular-nums; }
 
 /* 돌아보기 카드는 운영자와 맞춘 모습 그대로 둔다: 전역 글꼴·굵기·회색을 되돌린다 */
@@ -131,16 +135,16 @@ body::before {
 }
 .side-item { width: 100%; height: 38px; padding: 0 12px; border-radius: 12px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; color: #2c2c2e; text-align: left; flex-shrink: 0; }
 .side-item { white-space: nowrap; overflow: hidden; }
-.side-brand > span:last-child, .side-label, .side-title span, .side-foot span { transition: opacity 160ms; }
-.is-rail .side-brand > span:last-child, .is-rail .side-label, .is-rail .side-title span, .is-rail .side-foot span { opacity: 0; }
+.side-brand > span:last-child, .side-label, .side-title span { transition: opacity 160ms; }
+.is-rail .side-brand > span:last-child, .is-rail .side-label, .is-rail .side-title span { opacity: 0; }
 /* 접으면 묶음 제목 자리에 선만 남겨 아이콘이 위아래로 움직이지 않게 한다 */
 .side-title { position: relative; white-space: nowrap; }
 .is-rail .side-title::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 12px; height: 1px; background: var(--separator); }
 .sidebar .side-brand { flex-shrink: 0; width: 100%; margin-bottom: 8px; padding-left: 8px; overflow: hidden; }
-.side-logout { width: 100%; height: 36px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--fill-3); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.side-logout i { font-size: 16px; line-height: 1; }
 .side-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 5px; white-space: nowrap; overflow: hidden; }
 .side-foot .tbtn { flex-shrink: 0; }
+.side-item.side-me { height: 44px; padding: 0 9px; }
+.side-me i { font-size: 16px; }
 .side-item i { font-size: 20px; line-height: 1; color: var(--label-2); }
 .side-item.is-active i { color: inherit; }
 .side-item.side-item.is-active { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
@@ -187,6 +191,13 @@ body::before {
 .picker-sizer { display: block; height: 0; overflow: hidden; visibility: hidden; white-space: pre; }
 .picker > i { flex-shrink: 0; font-size: 13px; line-height: 1; color: var(--label-2); }
 .pop-btn { height: var(--ctl); padding: 0 12px 0 16px; font-size: 15px; font-weight: 600; color: var(--label); }
+/* 목록 행 안의 작은 고르기 버튼과 실행 버튼. 보이는 크기는 34px 이라도 손가락은 44px */
+.pill-pick { position: relative; flex: 0 1 152px; height: 34px; padding: 0 12px; border-radius: 9999px; background: var(--fill-3); font-size: 14px; font-weight: 500; color: var(--label); }
+.pill-pick > span { flex: 1 1 auto; text-align: center; }
+@media (min-width: 640px) { .pill-pick { flex: none; width: 176px; } }
+.btn.btn-pill { position: relative; min-height: 34px; height: 34px; padding: 0 14px; font-size: 14px; }
+.pill-pick::before, .btn-pill::before { content: ''; position: absolute; inset: -5px 0; }
+@media (min-width: 1024px) { .pill-pick { font-size: 13px; } .btn.btn-pill { font-size: 13px; } }
 .stepper .picker { justify-content: center; height: var(--ctl); padding: 0 4px; font-size: 15px; font-weight: 600; color: var(--label); border-radius: 10px; }
 .stepper .picker > span, .pop-btn > span { flex: 1 1 auto; text-align: center; }
 .stepper .picker > i { display: none; }
@@ -197,7 +208,9 @@ body::before {
 .option { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 11px; font-size: 15px; line-height: 20px; cursor: pointer; scroll-margin: 5px; }
 .option > i { width: 16px; flex-shrink: 0; font-size: 14px; line-height: 1; color: var(--accent); }
 .option[aria-selected='true'] { font-weight: 600; }
-.option.is-active { background: var(--fill-3); }
+.option.is-active, .menu-option:is(:hover, :focus-visible) { background: var(--fill-3); }
+.menu-option { width: 100%; text-align: left; }
+.menu-option.is-danger, .menu-option.is-danger > i { color: #d70015; }
 .option[aria-disabled] { color: rgb(60 60 67 / 0.45); cursor: default; }
 @media (min-width: 1024px) { .option { min-height: 30px; padding: 4px 8px; font-size: 13px; line-height: 18px; } }
 .popover-search { position: relative; display: flex; align-items: center; padding: 8px 8px 3px; flex-shrink: 0; }

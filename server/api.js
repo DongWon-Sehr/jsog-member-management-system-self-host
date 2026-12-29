@@ -1,6 +1,7 @@
 // GAS WebAppController + Api.js _executeApi 의 D1 판. 화면(google.script.run 호환 shim)이 부르는 RPC 이름 → 처리 함수.
 import * as Admin from './services/admin.js';
 import * as Member from './services/member.js';
+import * as Push from './services/push.js';
 import * as Phrase from './services/phrase.js';
 import * as Reward from './services/reward.js';
 import * as SystemLog from './services/systemLog.js';
@@ -97,7 +98,7 @@ const API = {
       return {
         members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, recentLogs,
         dashboardSummary: await dashboardSummary(db, activeMembers, rewards),
-        me: { nickname: user.nickname, role: user.role, memberId: user.member_id, ...(user.testMode && { testMode: true }) },
+        me: { name: user.name, nickname: user.nickname, profileImage: user.profile_image, role: user.role, memberId: user.member_id, ...(user.testMode && { testMode: true }) },
       };
     },
     null,
@@ -106,14 +107,21 @@ const API = {
 
   apiGetAdmins: [Admin.getAdmins, null, { withUser: true }],
   apiSetAdminStatus: [Admin.setAdminStatus, (kakaoId, status, memberId) => ({ kakaoId, status, memberId }), { withUser: true }],
+  apiGetPendingAdmins: [(db) => Admin.getPendingAdmins(db)],
+  apiSetAdminName: [Admin.setAdminName, (kakaoId, name) => ({ kakaoId, name })],
+  apiSetMyName: [(db, user, name) => Admin.setAdminName(db, user.kakao_id, name), (name) => ({ name }), { withUser: true }],
+  // 알림 주소는 아는 사람이 신호를 보낼 수 있는 값이라 로그에 남기지 않는다
+  apiGetPushKey: [Push.getPushKey, null, { withEnv: true }],
+  apiSavePushSubscription: [Push.savePushSubscription, null, { withEnv: true }],
+  apiDeletePushSubscription: [Push.deletePushSubscription, null, { withEnv: true }],
   apiSetAdminMember: [Admin.setAdminMember, (kakaoId, memberId) => ({ kakaoId, memberId })],
 };
 
 export const hasApi = (name) => Object.hasOwn(API, name);
 
-/** 뷰어가 부를 수 있는 RPC: 조회만. 시스템 로그·계정 목록은 SUPER_ADMIN 만. */
-const VIEWER_DENIED = new Set(['apiGetRecentLogs', 'apiGetAdmins']);
-export const viewerAllowed = (name) => (name.startsWith('apiGet') && !VIEWER_DENIED.has(name)) || name === 'apiLoadInitialData';
+/** 뷰어가 부를 수 있는 RPC: 조회와 자기 이름 바꾸기만. 시스템 로그·계정 목록·가입 신청 알림은 SUPER_ADMIN 만. */
+const VIEWER_DENIED = new Set(['apiGetRecentLogs', 'apiGetAdmins', 'apiGetPendingAdmins', 'apiGetPushKey']);
+export const viewerAllowed = (name) => (name.startsWith('apiGet') && !VIEWER_DENIED.has(name)) || name === 'apiLoadInitialData' || name === 'apiSetMyName';
 
 /** 뷰어에게 보내지 않는 회원 개인정보. 응답 어디에 있든 지운다. */
 const PRIVATE_KEYS = new Set(['email', 'bank_type', 'bank_account', 'kakao_plus_id']);
@@ -126,14 +134,14 @@ const scrub = (v) =>
  * _executeApi: { success, data, message } 로 감싸고, 이름에 'get' 이 없는 호출(쓰기 + apiLoadInitialData)은 logs 에 남긴다.
  * 오류는 GAS 판처럼 메시지를 화면에 보낸다(관리자 전용 앱이고, 업무 규칙 위반 안내가 이 메시지로 간다).
  */
-export async function executeApi(db, name, args, user) {
+export async function executeApi(db, name, args, user, env) {
   const viewer = !Admin.isSuperAdmin(user);
   if (viewer && !viewerAllowed(name)) return { success: false, data: null, message: '보기 전용 계정입니다. 수정은 관리자만 할 수 있습니다.' };
   const [action, paramsOf, opts] = API[name];
   const params = paramsOf ? paramsOf(...args) : null;
   const started = Date.now();
   try {
-    let data = opts?.withUser ? await action(db, user, ...args) : await action(db, ...args);
+    let data = opts?.withEnv ? await action(db, user, env, ...args) : opts?.withUser ? await action(db, user, ...args) : await action(db, ...args);
     if (viewer) data = scrub(data);
     const duration = Date.now() - started;
     if (!name.toLowerCase().includes('get')) await SystemLog.addLog(db, name, { params, duration: `${duration}ms`, status: 'SUCCESS' });
