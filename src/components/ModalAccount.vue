@@ -1,13 +1,12 @@
 <template>
   <!-- account 가 있으면 그 계정의 이름 수정(슈퍼어드민), 없으면 마이페이지 -->
   <AppModal :open="isOpen" :title="account ? '이름 수정' : '마이페이지'" @close="emit('close')">
-    <form v-if="target" :id="formId" class="space-y-5 pb-5" @submit.prevent="save">
-      <div class="flex items-center gap-3 px-1">
-        <AppAvatar v-if="account" :src="account.profile_image" class="h-14 w-14 text-2xl" />
+    <form v-if="target && canRename" :id="formId" class="space-y-5 pb-5" @submit.prevent="save">
+      <div v-if="account" class="flex items-center gap-3 px-1">
+        <AppAvatar :src="account.profile_image" class="h-14 w-14 text-2xl" />
         <p class="min-w-0 font-bold truncate">{{ savedName || '이름 없음' }}</p>
       </div>
-      <!-- 회원이 연결된 계정은 회원 이름을 그대로 쓴다 -->
-      <label v-if="canRename" class="block">
+      <label class="block">
         <span class="field-label">이름</span>
         <input v-model="name" type="text" maxlength="20" placeholder="이름" autocomplete="off" class="field" />
       </label>
@@ -15,6 +14,8 @@
     <template v-if="!account">
       <div class="group-box list">
         <template v-if="me">
+          <!-- 회원이 연결된 계정은 회원 이름을 그대로 쓴다. 고칠 수 있으면 위 입력칸에 이름이 있다 -->
+          <div v-if="!canRename" class="row flex items-center justify-between gap-4"><span class="shrink-0">이름</span><span class="note truncate">{{ savedName }}</span></div>
           <div class="row flex items-center justify-between gap-4"><span>권한</span><span class="note">{{ me.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span></div>
           <div v-if="isSuperAdmin" class="row flex items-center justify-between gap-4">
             <div>
