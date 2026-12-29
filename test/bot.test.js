@@ -76,13 +76,13 @@ test('경로: JSOG_BOT_TOKEN 없으면 404, 토큰 틀림 401, 잘못된 본문 
   assert.ok((await (await post(app, { ...body, roomId: '999', chatLogId: 'other-room' })).json()).reply.startsWith(`@${A}\n`)); // 대상 방은 앱이 고른다
   assert.deepEqual(await (await post(app, { ...body, text: '헬스 70분' })).json(), { reply: null });
 
-  // 오늘이 든 주가 있으면 실제 시각으로 현황 답장(@발신자 접두어 + 💨/💤)
+  // 오늘이 든 주가 있으면 실제 시각으로 현황 답장(@발신자 접두어 + 💨/🌿)
   const today = nowKst().slice(0, 10);
   if (!app.raw.prepare('SELECT 1 FROM workout_weeks WHERE start_date <= ? AND end_date >= ?').get(today, today)) addWeek(app.raw, { year: 2099, month: 1, week_number: 1, start_date: today, end_date: today });
   const res = await post(app, body);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');
-  assert.match((await res.json()).reply, /^@[^\n]+\n(\S+ \d{4}년|💤)/);
+  assert.match((await res.json()).reply, /^@[^\n]+\n(\S+ \d{4}년|🌿)/);
 });
 
 test('봇 자신이 보낸 메시지는 멘션·슬래시 명령이어도 통째로 무시(return null)', async () => {
@@ -378,7 +378,7 @@ test('주·마감: 일요일 23:59:59 는 그 주, 월요일 1시의 "어제" �
   await reg(A, '헬스', '70분', { at: at('2026-12-20 23:59:59') });
   assert.equal(count(A, 3), 1);
 
-  assert.equal(await reg(A, '헬스', '70분', { when: '어제', at: at('2026-12-21 01:00:00') }), `@${A}\n💤 이번 주는 휴식주예요.`);
+  assert.equal(await reg(A, '헬스', '70분', { when: '어제', at: at('2026-12-21 01:00:00') }), `@${A}\n🌿 이번 주는 휴식주예요.`);
   assert.equal(await reg(B, '헬스', '70분', { when: '어제', at: at('2026-12-14 01:00:00') }), `@${B}\n⚠️ 지난주 기록은 마감됐어요 (인증은 월요일 새벽 1시 전까지)`);
   assert.equal(await reg(B, '헬스', '70분', { when: '일요일' }), `@${B}\n⚠️ 지난주 기록은 마감됐어요 (인증은 월요일 새벽 1시 전까지)`);
   assert.equal(await reg(B, '헬스', '70분', { when: '12/1' }), `@${B}\n⚠️ 이번 주(12/14~12/20) 기록만 등록·수정할 수 있어요.`);
@@ -788,7 +788,7 @@ test('배치 안내 /api/bot/notice: 월 0시 최종 집계(지난주, 휴식주
   assert.equal(await botNotice(app.db, 'weekEnd', at('2026-12-28 00:00:00')), null); // 끝난 주가 휴식주
   assert.match(await botNotice(app.db, 'weekStart', at('2026-12-14 05:00:00')), /^📣 12-3 주차 운동기간이 시작됩니다 \(12\/14-12\/20\)/);
   assert.match(await botNotice(app.db, 'weekStart', at('2026-12-13 21:00:00')), /^📣 12-3 주차/); // 일요일 밤에 미리 보내도 다음 주
-  assert.equal(await botNotice(app.db, 'weekStart', at('2026-12-21 05:00:00')), null); // 휴식주에는 보내지 않는다
+  assert.equal(await botNotice(app.db, 'weekStart', at('2026-12-21 05:00:00')), '🌿 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.');
   assert.equal(await botNotice(app.db, 'weekStart', at('2027-01-04 05:00:00')), null);
 
   const get = (q, auth = `Bearer ${BOT.token}`) => app.request(`/api/bot/notice${q}`, { headers: { authorization: auth } });

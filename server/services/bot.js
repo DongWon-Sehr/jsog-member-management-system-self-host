@@ -86,7 +86,7 @@ const R = {
   noMember: '⚠️ 닉네임으로 회원을 찾지 못했어요. 관리자에게 닉네임 등록을 요청해 주세요.',
   noWeek: '⚠️ 이번 주 주차가 아직 등록되지 않았어요. 관리자 확인 필요.',
   rateLimited: '⏳ 잠깐 사이 요청이 많아요. 잠시 후 다시 보내 주세요',
-  rest: '💤 이번 주는 휴식주예요.',
+  rest: '🌿 이번 주는 휴식주예요.',
   minutes: () => `⚠️ 운동 시간을 찾지 못했어요. 예) - 운동시간: 70분`,
   type: (t) => `⚠️ 운동 종류를 모르겠어요: "${t}". 예) - 운동종류: 헬스`,
   multi: '⚠️ 운동시간은 합쳐서 하나만 적어 주세요. 예) - 운동시간: 70분',
@@ -132,6 +132,7 @@ const R = {
   weekEnd: '🏁 최종 집계예요. 한 주 고생 많으셨어요!',
   quarterEnd: (w, day) => `🏆 ${quarterOf(w)}분기도 마감됐어요! ${day} 오전에 분기 1등을 발표할 예정이에요.`,
   weekStart: (w) => `📣 ${w.month}-${w.week_number} 주차 운동기간이 시작됩니다 (${md(w.start_date)}-${md(w.end_date)})\n이번 주도 화이팅~ 💪${SKIN}`,
+  restStart: '🌿 이번 주는 휴식주간입니다.\n자율운동 후 사진만 인증해 주시거나(카운트 X) 충분한 휴식을 취해 주세요.',
   unknown: (bot) => `❓ 알 수 없는 명령이에요.\n\n${R.help(bot)}`,
   unknownTopic: (bot, topic) => ['❓ 알 수 없는 명령이에요. 혹시 이 명령인가요?', `@${bot} 를 멘션하고 / 명령을 보내요.`, '', ...guides[topic](bot), '', moreHelp(bot)].join('\n'),
   formGuide: (bot) => ['⚠️ 인증 폼 형식이 맞지 않아요. 아래 형식으로 보내주세요:', ...formLines(bot)].join('\n'),
@@ -236,13 +237,13 @@ export async function botCommand(db, bot, { roomId, chatLogId, threadId, senderK
 const NOTICE_SHIFT_H = { weekEnd: -12, weekStart: 12 };
 export const NOTICE_KINDS = [...Object.keys(NOTICE_SHIFT_H), 'phrase'];
 
-/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(새 운동주 안내, 휴식주면 null) · phrase(group 그룹의 무작위 문구). 보낼 게 없으면 null(앱은 보내지 않는다). */
+/** kind: weekEnd(그 주 최종 집계, 휴식주면 null) · weekStart(운동주/휴식주 안내) · phrase(group 그룹의 무작위 문구). 보낼 게 없으면 null(앱은 보내지 않는다). */
 export async function botNotice(db, kind, now = Date.now(), group = null) {
   if (kind === 'phrase') return randomPhrase(db, group);
   const week = await getWeekByDate(db, nowKst(new Date(now + NOTICE_SHIFT_H[kind] * 3_600_000)));
   if (!week) return null;
+  if (kind === 'weekStart') return week.is_rest_week ? R.restStart : R.weekStart(week);
   if (week.is_rest_week) return null;
-  if (kind === 'weekStart') return R.weekStart(week);
   const notes = [R.weekEnd];
   if (await isQuarterEnd(db, week)) notes.push(R.quarterEnd(week, nowKst(new Date(now)).slice(0, 10) > week.end_date ? '오늘' : '내일'));
   return tally({ db, week, members: await getActiveMembers(db) }, new Map(), notes);
