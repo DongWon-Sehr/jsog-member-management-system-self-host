@@ -40,7 +40,7 @@ test('처음 로그인한 사람은 SUPER_ADMIN: 앱 화면과 RPC 사용, 내 �
   }
   assert.equal((await app.request('/nope', { headers: { cookie } })).status, 404);
   const r = await rpc(app, cookie, 'apiLoadInitialData');
-  assert.deepEqual(r.body.data.me, { name: null, nickname: '닉1111', profileImage: '', role: 'SUPER_ADMIN', memberId: null });
+  assert.deepEqual(r.body.data.me, { name: '닉1111', nickname: '닉1111', profileImage: '', role: 'SUPER_ADMIN', memberId: null });
   // 다시 로그인해도 그대로
   assert.ok((await login(app, '1111')).cookie);
 });
@@ -99,9 +99,9 @@ test('테스트 모드: 슈퍼어드민이 뷰어와 똑같이 받고, 끄면 �
   const testing = `${admin}; jsog_test_mode=1`;
 
   const { me, ...seen } = (await rpc(app, testing, 'apiLoadInitialData')).body.data;
-  assert.deepEqual(me, { name: null, nickname: '닉1111', profileImage: '', role: 'VIEWER', memberId: null, testMode: true });
+  assert.deepEqual(me, { name: '닉1111', nickname: '닉1111', profileImage: '', role: 'VIEWER', memberId: null, testMode: true });
   const { me: viewerMe, ...viewerSeen } = (await rpc(app, `${viewer}; jsog_test_mode=1`, 'apiLoadInitialData')).body.data;
-  assert.deepEqual(viewerMe, { name: null, nickname: '닉2222', profileImage: '', role: 'VIEWER', memberId: null });
+  assert.deepEqual(viewerMe, { name: '닉2222', nickname: '닉2222', profileImage: '', role: 'VIEWER', memberId: null });
   assert.deepEqual(seen, viewerSeen);
   assert.equal('bank_account' in seen.members[0], false);
   assert.deepEqual(seen.recentLogs, []);

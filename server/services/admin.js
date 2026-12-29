@@ -6,7 +6,7 @@ export const isSuperAdmin = (user) => user?.role === 'SUPER_ADMIN';
 
 /**
  * 로그인할 때마다: 없으면 만들고(PENDING·VIEWER, 단 승인된 SUPER_ADMIN 이 아무도 없으면 APPROVED·SUPER_ADMIN),
- * 있으면 닉네임·사진만 갱신. 갱신된 행을 돌려준다.
+ * 있으면 닉네임·사진만 갱신(이름 name 은 처음에만 닉네임으로 채우고 그 뒤로는 건드리지 않는다). 갱신된 행을 돌려준다.
  * shortcut: 첫 SUPER_ADMIN 은 "배포 후 먼저 로그인한 사람". 주소를 아는 남이 먼저 들어오면 그 사람이 된다 — 배포 직후 바로 로그인할 것.
  */
 export async function recordLogin(db, { kakaoId, nickname, profileImage }) {
@@ -15,8 +15,8 @@ export async function recordLogin(db, { kakaoId, nickname, profileImage }) {
   const [, select] = await db.batch([
     db
       .prepare(
-        `INSERT INTO admins (kakao_id, nickname, profile_image, role, status, created_at, updated_at, last_login_at)
-         VALUES (?1, ?2, ?3, CASE WHEN ${none} THEN 'SUPER_ADMIN' ELSE 'VIEWER' END, CASE WHEN ${none} THEN 'APPROVED' ELSE 'PENDING' END, ?4, ?4, ?4)
+        `INSERT INTO admins (kakao_id, name, nickname, profile_image, role, status, created_at, updated_at, last_login_at)
+         VALUES (?1, NULLIF(?2, ''), ?2, ?3, CASE WHEN ${none} THEN 'SUPER_ADMIN' ELSE 'VIEWER' END, CASE WHEN ${none} THEN 'APPROVED' ELSE 'PENDING' END, ?4, ?4, ?4)
          ON CONFLICT (kakao_id) DO UPDATE SET nickname = excluded.nickname, profile_image = excluded.profile_image, last_login_at = excluded.last_login_at,
            role = CASE WHEN ${none} THEN 'SUPER_ADMIN' ELSE admins.role END, status = CASE WHEN ${none} THEN 'APPROVED' ELSE admins.status END`,
       )
@@ -40,10 +40,11 @@ export async function getAdmins(db, user) {
 export const getPendingAdmins = async (db) =>
   (await rows(db.prepare("SELECT COALESCE(name, nickname) AS name FROM admins WHERE status = 'PENDING' ORDER BY created_at DESC"))).map((a) => a.name || '이름 없음');
 
-/** 앱에서 쓰는 이름. 비우면 카카오 닉네임으로 돌아간다. 저장된 이름(또는 null)을 돌려준다. */
+/** 앱에서 쓰는 이름. 저장된 이름을 돌려준다. */
 export async function setAdminName(db, kakaoId, name) {
-  const value = text(name).replace(/\s+/g, ' ').trim() || null;
-  if (value && [...value].length > 20) throw new Error('이름은 20자까지 쓸 수 있습니다.');
+  const value = text(name).replace(/\s+/g, ' ').trim();
+  if (!value) throw new Error('이름을 입력해 주세요.');
+  if ([...value].length > 20) throw new Error('이름은 20자까지 쓸 수 있습니다.');
   const r = await db.prepare('UPDATE admins SET name = ?, updated_at = ? WHERE kakao_id = ?').bind(value, nowKst(), text(kakaoId)).run();
   if (r.meta.changes === 0) throw new Error('계정을 찾을 수 없습니다.');
   return value;
