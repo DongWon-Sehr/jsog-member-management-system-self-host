@@ -39,16 +39,28 @@ test('대시보드에 띄우는 기간: 12/31 이 든 주의 월요일 ~ 1/31', 
 
 test('상위 절반(50% 포함): 카드 순서와 값', () => {
   const r = recap('b', [...others, ['d', W1, 1]]);
-  assert.deepEqual(r.keys, ['cover', 'count', 'time', 'favorite', 'month', 'rank', 'club', 'summary']);
+  assert.deepEqual(r.keys, ['cover', 'count', 'time', 'favorite', 'month', 'rank', 'timeRank', 'club', 'summary']);
   assert.deepEqual([r.cover.name, r.count.count, r.count.weeklyAverage, r.time.minutes], ['회원b', 8, 4, 480]);
   assert.deepEqual([r.favorite.type, r.favorite.count, r.favorite.missing, r.favorite.others], ['헬스', 8, 0, []]);
   assert.deepEqual(r.rank, { key: 'rank', rank: 2, of: 4, percent: 50 });
+  assert.deepEqual(r.timeRank, { key: 'timeRank', rank: 2, of: 4, percent: 50, missing: 0 });
   assert.deepEqual([r.club.total, r.club.topType, r.club.trend, r.club.partial], [25, '헬스', null, false]);
 });
 
 test('하위 절반: 전해보다 늘었으면 그만큼, 아니거나 전해 기록이 없으면 뺀다', () => {
   assert.equal(recap('d', [...others, ['d', W1, 5], ['d', P1, 2]]).growth.gain, 3);
   for (const prev of [[['d', P1, 5]], [['d', P1, 6]], []]) assert.deepEqual(recap('d', [...others, ['d', W1, 5], ...prev]).keys, WITHOUT_RANK);
+});
+
+test('시간 순위: 횟수 순위와 따로, 상위 절반만. 시간 기록이 없으면 뺀다', () => {
+  const cut = [['a', W1, 9, 1], ['b', W1, 8, 2], ['c', W1, 7, 0], ['d', W1, 5, 4], ['e', W1, 1]];
+  assert.deepEqual(recap('d', cut).keys, ['cover', 'count', 'time', 'favorite', 'month', 'timeRank', 'club', 'summary']);
+  assert.deepEqual(recap('d', cut).timeRank, { key: 'timeRank', rank: 1, of: 4, percent: 25, missing: 1 });
+  assert.deepEqual(recap('d', [...cut, ['d', P1, 2]]).keys.slice(5, 7), ['growth', 'timeRank']);
+  for (const id of ['a', 'c']) { // a = 시간은 하위 절반, c = 시간 기록 없음
+    const { rank, timeRank } = recap(id, [...cut, ['f', W1, 1]]);
+    assert.deepEqual([!!rank, timeRank], [true, undefined], id);
+  }
 });
 
 test('진행 중인 해: 전해 같은 주차까지만 비교한다', () => {
@@ -84,7 +96,7 @@ test('중간값: 홀수·짝수', () => {
 test('칭찬 단계: 상위 30%·70% 경계, 비교값은 모두에게', () => {
   const ten = Array.from({ length: 10 }, (_, i) => [`m${i}`, W1, 20 - i]);
   const at = (rank) => recap(`m${rank - 1}`, ten).count;
-  assert.deepEqual([1, 3, 4, 7].map((r) => [at(r).compare.percent, at(r).tier]), [[10, 'top'], [30, 'top'], [40, 'middle'], [70, 'middle']]);
+  assert.deepEqual([1, 3, 4, 7].map((r) => [at(r).compare.percent, at(r).tier]), [[null, 'top'], [30, 'top'], [40, 'middle'], [70, 'middle']]);
   assert.deepEqual([at(8).tier, at(10).compare], ['rest', { percent: null, median: 15.5 }]);
   assert.equal(recap('a', others).count.tier, 'top'); // 3명 중 1위는 34% 여도 1등
 });

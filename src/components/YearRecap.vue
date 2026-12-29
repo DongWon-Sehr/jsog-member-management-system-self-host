@@ -119,14 +119,15 @@
                       </ul>
                     </template>
 
-                    <template v-else-if="card.key === 'rank'">
+                    <template v-else-if="RANK_METRIC[card.key]">
                       <template v-if="card.rank === 1">
                         <i :class="AWARD_ICON" class="ph-crown text-amber-300" aria-hidden="true"></i>
                         <p :class="LEAD" class="mt-3">드디어 발표할게요</p>
-                        <p class="recap-pop mt-1 text-4xl font-black tracking-tight leading-[1.1]">{{ year }}년 {{ report.inProgress ? '지금까지' : '전체' }} <span class="block text-7xl text-amber-300">1등</span></p>
+                        <p class="recap-pop mt-1 text-4xl font-black tracking-tight leading-[1.1]">{{ year }}년 {{ report.inProgress ? '지금까지' : '전체' }} <span class="block">{{ RANK_METRIC[card.key] }}</span> <span class="block text-7xl text-amber-300">1등</span></p>
                       </template>
                       <p class="mt-4 text-xl font-black">{{ card.of }}명 중 {{ card.rank }}위</p>
-                      <p class="recap-pop mt-3 inline-block px-4 py-2 rounded-full bg-white text-indigo-700 text-base font-black">상위 {{ card.percent }}%</p>
+                      <p v-if="card.rank > 1" class="recap-pop mt-3 inline-block px-4 py-2 rounded-full bg-white text-indigo-700 text-base font-black">상위 {{ card.percent }}%</p>
+                      <p v-if="card.missing" :class="NOTE">상세 기록이 없는 {{ card.missing }}회는 빠졌어요.</p>
                     </template>
 
                     <p v-else-if="card.key === 'growth'" class="mt-4 text-xl font-black">더 많이 했어요</p>
@@ -213,6 +214,8 @@ const SUB = 'text-sm font-bold leading-relaxed';
 const NOTE = 'mt-4 text-xs font-bold leading-relaxed';
 const AWARD_ICON = 'recap-pop ph-fill inline-block text-7xl leading-none [@media(max-height:480px)]:hidden';
 const ROUND_BUTTON = 'w-11 h-11 rounded-full flex items-center justify-center hover:bg-white/15 transition-colors outline-none focus-visible:ring-4 focus-visible:ring-current';
+/** 순위 카드와 그 기준. */
+const RANK_METRIC = { rank: '운동 횟수', timeRank: '운동 시간' };
 // 표지의 폭죽: [ms, 왼쪽(0~1), 위(0~1), 조각 수, 세기]
 const FIREWORKS = [[250, 0.3, 0.28, 55, 460], [950, 0.75, 0.22, 55, 460], [1700, 0.5, 0.4, 75, 540]];
 const FIREWORK_COLORS = ['#fcd34d', '#f9a8d4', '#7dd3fc', '#ffffff'];
@@ -227,6 +230,7 @@ const LOOKS = {
   monthWins: { bar: '#fcd34d', bg: 'from-amber-300 to-amber-500', icon: 'ph-medal', ink: 'text-amber-950' },
   prizes: { bar: '#fcd34d', bg: 'from-amber-300 to-amber-500', icon: 'ph-gift', ink: 'text-amber-950' },
   rank: { bar: '#4338ca', bg: 'from-indigo-700 to-indigo-950', icon: 'ph-ranking' },
+  timeRank: { bar: '#1e40af', bg: 'from-blue-800 to-indigo-950', icon: 'ph-hourglass-medium' },
   growth: { bar: '#4338ca', bg: 'from-indigo-700 to-indigo-950', icon: 'ph-trend-up' },
   club: { bar: '#475569', bg: 'from-slate-600 to-slate-900', icon: 'ph-users-three' },
   summary: { bar: '#312e81', bg: 'from-indigo-900 to-indigo-950', icon: 'ph-confetti' },
@@ -270,7 +274,8 @@ const hero = computed(() => {
   switch (c.key) {
     case 'count': return { lead: period.value, value: c.count, unit: '회', size: 'text-8xl' };
     case 'time': return { lead: period.value, value: timeNumber(c.minutes), unit: timeOf(c.minutes)[1], size: 'text-7xl' };
-    case 'rank': return c.rank === 1 ? null : { lead: `${period.value} 인증 횟수`, value: c.rank, unit: '위', size: 'text-8xl' };
+    case 'rank':
+    case 'timeRank': return c.rank === 1 ? null : { lead: `${period.value} ${RANK_METRIC[c.key]}`, value: c.rank, unit: '위', size: 'text-8xl' };
     case 'growth': return { lead: `${prevPeriod.value}보다`, value: c.gain, unit: '회', size: 'text-8xl', sign: '+' };
     case 'club': return { lead: `${period.value} 주삼오공은`, value: c.total, unit: '회', size: 'text-7xl' };
     default: return null;
@@ -306,7 +311,7 @@ const summaryRows = computed(() => {
     ['최고의 달', `${monthsOf(month)} ${month.count}회`],
     wins && ['1등', wins],
     (products || prizeAmount > 0) && ['받은 상품', prizeAmount > 0 ? `${prizeAmount.toLocaleString()}원` : '', products],
-    rank && ['순위', `${rank.of}명 중 ${rank.rank}위 · 상위 ${rank.percent}%`],
+    rank && ['순위', `${rank.of}명 중 ${rank.rank}위${rank.rank > 1 ? ` · 상위 ${rank.percent}%` : ''}`],
     growth && [`${prevPeriod.value}보다`, `+${growth.gain}회`],
   ] : [
     ['함께한 회원', `${club.participants}명`],

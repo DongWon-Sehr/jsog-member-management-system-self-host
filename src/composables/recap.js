@@ -98,17 +98,18 @@ export function buildRecap(report, person, { wins, prizes, today = todayIso() } 
   const steady = Number(person.weeklyAverage.toFixed(1)) >= WEEKLY_GOAL;
   const praise = tier !== 'rest' ? tier : steady ? 'steady' : joinedMonthFor(tier) ? 'newcomer' : 'rest';
   // 꼴찌에게 '상위 100%' 는 보이지 않는다
-  const compare = (list, key, percent) => (list.length < MIN_COMPARE ? null : { percent: percent < 100 ? percent : null, median: median(list.map((p) => p[key])) });
+  // 1등은 상위 % 를 보이지 않는다(19명 중 1등이 상위 6% 라 오히려 덜해 보인다)
+  const compare = (list, key, { rank, percent }) => (list.length < MIN_COMPARE ? null : { percent: rank > 1 && percent < 100 ? percent : null, median: median(list.map((p) => p[key])) });
   const best = Math.max(...person.monthly);
   const cards = [
     { key: 'cover', name: person.name },
     {
-      key: 'count', count: person.count, weeklyAverage: person.weeklyAverage, compare: compare(report.people, 'count', person.percent),
+      key: 'count', count: person.count, weeklyAverage: person.weeklyAverage, compare: compare(report.people, 'count', person),
       tier, joinedMonth: joinedMonthFor(tier), praise: PRAISE[praise](next),
     },
     person.minutes > 0 && {
       key: 'time', minutes: person.minutes, missing: person.missing, weeklyMinutes: Math.floor(person.minutes / person.weekCount),
-      compare: compare(timed, 'minutes', person.time.percent), joinedMonth: joinedMonthFor(tierOf(person.time, timed.length)),
+      compare: compare(timed, 'minutes', person.time), joinedMonth: joinedMonthFor(tierOf(person.time, timed.length)),
     },
     person.favorite && {
       key: 'favorite', type: person.favorite.type, count: person.favorite.count, missing: person.missing,
@@ -123,6 +124,7 @@ export function buildRecap(report, person, { wins, prizes, today = todayIso() } 
   // 순위는 상위 절반만. 아니면 전해보다 늘었을 때만 그만큼을 보여 준다(prevCount 는 진행 중인 해면 전해 같은 주차까지)
   if (person.percent <= 50) cards.push({ key: 'rank', rank: person.rank, of, percent: person.percent });
   else if (person.prevCount > 0 && person.count > person.prevCount) cards.push({ key: 'growth', gain: person.count - person.prevCount });
+  if (person.time?.percent <= 50) cards.push({ key: 'timeRank', ...person.time, missing: person.missing });
   cards.push(club, { key: 'summary' });
   return cards.filter(Boolean);
 }
