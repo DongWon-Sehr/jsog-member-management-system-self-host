@@ -17,7 +17,7 @@
     </nav>
     <div class="mt-auto pt-4 space-y-2">
       <ViewAsControl class="w-full" :compact="compact" @view-as="emit('view-as')" />
-      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" class="side-item side-me" title="마이페이지"><AppAvatar :src="me?.profileImage" class="h-7 w-7" /><span class="side-label truncate">{{ myName || '마이페이지' }}</span></button>
+      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" class="side-item side-me" title="마이페이지"><span class="w-full text-center truncate">{{ compact ? 'MY' : myName || '마이페이지' }}</span></button>
       <!-- 접든 펼치든 버튼이 같은 자리에 있어 마우스를 옮기지 않고 다시 누를 수 있다 -->
       <div class="side-foot">
         <button type="button" @click="toggleRail" class="tbtn" :title="isRail ? '사이드바 고정해서 펼치기' : '사이드바 접기'" aria-label="사이드바" :aria-expanded="!isRail"><i class="ph ph-sidebar-simple" aria-hidden="true"></i></button>
@@ -30,7 +30,7 @@
     <button type="button" @click="reloadApp" class="brand" title="새로고침"><i class="ph-bold ph-barbell" aria-hidden="true"></i><span>주삼오공 <span class="hidden min-[400px]:inline text-[color:var(--accent)]">Admin</span></span></button>
     <div class="flex items-center gap-2 min-w-0">
       <ViewAsControl class="max-w-[11rem]" @view-as="emit('view-as')" />
-      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" title="마이페이지" aria-label="마이페이지" class="tbtn !w-11 -mr-2"><AppAvatar :src="me?.profileImage" class="h-7 w-7" /></button>
+      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" title="마이페이지" aria-label="마이페이지" class="tbtn !w-11 -mr-2 !text-[15px] font-bold">MY</button>
     </div>
   </header>
   <nav aria-label="메뉴" class="tabbar glass-capsule">
@@ -58,12 +58,11 @@ import { SUPER_ADMIN_VIEWS } from '../viewPaths.js';
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { useStore } from '../composables/useStore';
 import { ALL_NAVIGATION } from '../navigation';
-import AppAvatar from './ui/AppAvatar.vue';
 import AppModal from './ui/AppModal.vue';
 import ViewAsControl from './ViewAsControl.vue';
 
 const emit = defineEmits(['view-as', 'my-page']);
-const { currentView, isSuperAdmin, me, myName } = useStore();
+const { currentView, isSuperAdmin, myName } = useStore();
 
 const reloadApp = () => window.location.reload();
 
