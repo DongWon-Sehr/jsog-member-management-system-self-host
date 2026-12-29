@@ -6,7 +6,8 @@
         <AppAvatar :src="account ? account.profile_image : me.profileImage" class="h-14 w-14 text-2xl" />
         <p class="min-w-0 font-bold truncate">{{ savedName || '이름 없음' }}</p>
       </div>
-      <label class="block">
+      <!-- 회원이 연결된 계정은 회원 이름을 그대로 쓴다 -->
+      <label v-if="canRename" class="block">
         <span class="field-label">이름</span>
         <input v-model="name" type="text" maxlength="20" placeholder="이름" autocomplete="off" class="field" />
       </label>
@@ -15,7 +16,6 @@
       <div class="group-box list">
         <template v-if="me">
           <div class="row flex items-center justify-between gap-4"><span>권한</span><span class="note">{{ me.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span></div>
-          <div class="row flex items-center justify-between gap-4"><span>연결된 회원</span><span class="note truncate">{{ memberMap[me.memberId]?.name ?? '없음' }}</span></div>
           <div v-if="isSuperAdmin" class="row flex items-center justify-between gap-4">
             <div>
               <p>가입 신청 알림</p>
@@ -32,7 +32,7 @@
     </template>
     <template #footer>
       <button type="button" @click="emit('close')" class="btn btn-gray grow">닫기</button>
-      <button v-if="target" type="submit" :form="formId" :disabled="isSaving || !name.trim() || name.trim() === savedName" class="btn btn-primary grow">저장하기</button>
+      <button v-if="target && canRename" type="submit" :form="formId" :disabled="isSaving || !name.trim() || name.trim() === savedName" class="btn btn-primary grow">저장하기</button>
     </template>
   </AppModal>
 </template>
@@ -49,7 +49,7 @@ import AppModal from './ui/AppModal.vue';
 
 const props = defineProps({ isOpen: { type: Boolean, required: true }, account: { type: Object, default: null } });
 const emit = defineEmits(['close']);
-const { me, isSuperAdmin, memberMap } = useStore();
+const { me, isSuperAdmin, myName } = useStore();
 const { alert, confirm } = useDialog();
 const { call } = useGas();
 const { pushState, checkPush, enablePush, disablePush } = usePush();
@@ -58,7 +58,8 @@ const { pushState, checkPush, enablePush, disablePush } = usePush();
 const appVersion = __APP_VERSION__;
 const formId = useId();
 const target = computed(() => props.account ?? me.value);
-const savedName = computed(() => target.value?.name || target.value?.nickname || '');
+const savedName = computed(() => (props.account ? props.account.name || props.account.nickname : myName.value));
+const canRename = computed(() => !!props.account || !me.value?.memberId);
 const name = ref('');
 const isSaving = ref(false);
 const isPushBusy = ref(false);

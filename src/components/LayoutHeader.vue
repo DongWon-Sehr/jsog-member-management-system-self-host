@@ -17,7 +17,7 @@
     </nav>
     <div class="mt-auto pt-4 space-y-2">
       <ViewAsControl class="w-full" :compact="compact" @view-as="emit('view-as')" />
-      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" class="side-item side-me" title="마이페이지"><AppAvatar :src="me?.profileImage" class="h-7 w-7" /><span class="side-label truncate">{{ myName }}</span></button>
+      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" class="side-item side-me" title="마이페이지"><AppAvatar :src="me?.profileImage" class="h-7 w-7" /><span class="side-label truncate">{{ myName || '마이페이지' }}</span></button>
       <!-- 접든 펼치든 버튼이 같은 자리에 있어 마우스를 옮기지 않고 다시 누를 수 있다 -->
       <div class="side-foot">
         <button type="button" @click="toggleRail" class="tbtn" :title="isRail ? '사이드바 고정해서 펼치기' : '사이드바 접기'" aria-label="사이드바" :aria-expanded="!isRail"><i class="ph ph-sidebar-simple" aria-hidden="true"></i></button>
@@ -63,8 +63,7 @@ import AppModal from './ui/AppModal.vue';
 import ViewAsControl from './ViewAsControl.vue';
 
 const emit = defineEmits(['view-as', 'my-page']);
-const { currentView, isSuperAdmin, me } = useStore();
-const myName = computed(() => me.value?.name || me.value?.nickname || '마이페이지');
+const { currentView, isSuperAdmin, me, myName } = useStore();
 
 const reloadApp = () => window.location.reload();
 

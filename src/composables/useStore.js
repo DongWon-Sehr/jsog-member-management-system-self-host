@@ -45,7 +45,7 @@ const loadingText = ref('데이터를 불러오는 중입니다... 🚀');
 // 첫 화면은 주소로 정한다(/members → 회원 관리). 주소 동기화는 App.vue
 const currentView = ref(viewOfPath(window.location.pathname) ?? DEFAULT_VIEW);
 const selectedWeekId = ref(null);
-// 로그인한 계정 { name(앱에서 쓰는 이름, 본인이나 슈퍼어드민이 고친다), nickname(카카오), profileImage, role: 'SUPER_ADMIN' | 'VIEWER', memberId(연결된 회원, 없으면 null), testMode? } (apiLoadInitialData.me). testMode = 슈퍼어드민이 뷰어로 보는 중(role 은 VIEWER)
+// 로그인한 계정 { name(앱에서 쓰는 이름. 회원이 연결돼 있으면 회원 이름이 먼저다, myName), nickname(카카오), profileImage, role: 'SUPER_ADMIN' | 'VIEWER', memberId(연결된 회원, 없으면 null), testMode? } (apiLoadInitialData.me). testMode = 슈퍼어드민이 뷰어로 보는 중(role 은 VIEWER)
 const me = ref(null);
 const isSuperAdmin = computed(() => me.value?.role === 'SUPER_ADMIN');
 
@@ -56,6 +56,9 @@ const memberMap = computed(() => {
   });
   return map;
 });
+
+// 화면에 보이는 내 이름: 연결된 회원이 있으면 그 회원 이름
+const myName = computed(() => memberMap.value[me.value?.memberId]?.name || me.value?.name || me.value?.nickname || '');
 
 const LOADING_PHRASES = [
   "주삼오공 멤버 데이터를 불러오는 중... 🏃‍♂️",
@@ -89,6 +92,7 @@ export function useStore() {
     selectedWeekId,
     me,
     isSuperAdmin,
+    myName,
     
     memberMap,
     

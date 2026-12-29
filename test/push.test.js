@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ORIGIN, login, makeApp, rpc } from './helpers.js';
+import { ORIGIN, addMember, login, makeApp, rpc } from './helpers.js';
 
 const setup = async () => {
   const app = makeApp();
@@ -22,9 +22,16 @@ test('이름: 자기 것은 뷰어도, 남의 것은 슈퍼어드민만. 처음�
   await rpc(app, admin, 'apiSetAdminName', '2222', '서연');
   assert.equal(await nameOf('2222'), '서연');
   assert.match((await rpc(app, admin, 'apiSetAdminName', '2222', '가'.repeat(21))).body.message, /20자/);
-  assert.match((await rpc(app, admin, 'apiSetAdminName', '9999', 'x')).body.message, /찾을 수 없/);
+  assert.match((await rpc(app, admin, 'apiSetAdminName', '9999', 'x')).body.message, /계정이 없/);
   assert.match((await rpc(app, admin, 'apiSetAdminName', '2222', ' ')).body.message, /이름을 입력/);
   assert.equal(await nameOf('2222'), '서연');
+  // 회원이 연결되면 본인도 슈퍼어드민도 못 고치고, 풀면 다시 고친다
+  const id = addMember(app.raw, { name: '하늘' });
+  await rpc(app, admin, 'apiSetAdminMember', '2222', id);
+  assert.match((await rpc(app, viewer, 'apiSetMyName', 'x')).body.message, /연결된 회원/);
+  assert.match((await rpc(app, admin, 'apiSetAdminName', '2222', 'x')).body.message, /연결된 회원/);
+  await rpc(app, admin, 'apiSetAdminMember', '2222', null);
+  assert.equal((await rpc(app, viewer, 'apiSetMyName', '지안')).body.data, '지안');
 });
 
 test('가입 신청 알림: 새 신청 때만 슈퍼어드민 기기로, 서명이 맞고, 없어진 기기는 지운다', async (t) => {
