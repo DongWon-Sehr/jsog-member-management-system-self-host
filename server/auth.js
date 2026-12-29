@@ -3,6 +3,7 @@
 // shortcut: 로그아웃은 이 브라우저 쿠키만 지운다. 모든 세션을 한 번에 끊어야 하면 APP_SECRET 을 바꾼다.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { getApprovedUser, isSuperAdmin, recordLogin } from './services/admin.js';
+import { notifySuperAdmins } from './services/push.js';
 import { loginHtml, sendHtml } from './pages.js';
 import { TEST_MODE_COOKIE } from '../src/composables/testMode.js';
 
@@ -145,6 +146,8 @@ export async function handleAuth(app, request, url) {
       return redirect('/login?failed', [clearState]);
     }
     const user = await recordLogin(db, profile);
+    // 처음 온 가입 신청만 알린다(대기 중에 다시 로그인하면 조용히)
+    if (user.status === 'PENDING' && user.created_at === user.last_login_at) await app.waitUntil(notifySuperAdmins(db, env));
     if (user.status !== 'APPROVED') return redirect(`/login?${user.status.toLowerCase()}`, [clearState]);
     return redirect('/', [clearState, cookie(SESSION_COOKIE, issueSession(user.kakao_id, env.appSecret), SESSION_MAX_AGE, secure)]);
   }

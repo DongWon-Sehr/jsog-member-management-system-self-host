@@ -34,7 +34,7 @@ async function handleRpc(app, request, name) {
   } catch (err) {
     return json(err.status || 400, { success: false, data: null, message: err.message });
   }
-  return json(200, await executeApi(app.db, name, args, user));
+  return json(200, await executeApi(app.db, name, args, user, app.env));
 }
 
 /** 인증봇(docs/kakao-bot.md 5-1). 쿠키·같은 출처 대신 Bearer JSOG_BOT_TOKEN. */
@@ -88,9 +88,10 @@ async function route(app, request, url) {
     await app.db.prepare('SELECT 1').first();
     return text(200, 'ok');
   }
+  // 서비스 워커는 / 에 있어야 모든 화면을 맡는다
   // 브라우저·크롤러가 아이콘 링크 없이 찾는 주소(iOS 는 홈 화면 추가 때 /apple-touch-icon*.png 도 찾는다)
-  const ROOT_ICONS = { '/favicon.ico': '/assets/favicon-32.png', '/apple-touch-icon.png': '/assets/apple-touch-icon.png', '/apple-touch-icon-precomposed.png': '/assets/apple-touch-icon.png' };
-  if ((request.method === 'GET' || request.method === 'HEAD') && ROOT_ICONS[url.pathname]) return app.assets.fetch(new URL(ROOT_ICONS[url.pathname], url));
+  const ROOT_FILES = { '/sw.js': '/assets/sw.js', '/favicon.ico': '/assets/favicon-32.png', '/apple-touch-icon.png': '/assets/apple-touch-icon.png', '/apple-touch-icon-precomposed.png': '/assets/apple-touch-icon.png' };
+  if ((request.method === 'GET' || request.method === 'HEAD') && ROOT_FILES[url.pathname]) return app.assets.fetch(new URL(ROOT_FILES[url.pathname], url));
   if (request.method === 'POST' && url.pathname === '/api/bot/command' && app.env.bot) return handleBot(app, request);
   if (request.method === 'GET' && url.pathname === '/api/bot/notice' && app.env.bot) return handleBotNotice(app, request, url);
   if (request.method === 'GET' && url.pathname === '/api/bot/week' && app.env.bot) return handleBotWeek(app, request);
@@ -114,14 +115,14 @@ async function route(app, request, url) {
   return text(404, 'Not Found');
 }
 
-/** oauth: 테스트용 카카오 대역(없으면 실제 KakaoOAuth). handle(request, bindings) — bindings = Pages env(DB, ASSETS, vars, 시크릿). */
+/** oauth: 테스트용 카카오 대역(없으면 실제 KakaoOAuth). handle(request, bindings, waitUntil) — bindings = Pages env(DB, ASSETS, vars, 시크릿), waitUntil 이 없으면(테스트) 뒷일을 기다린다. */
 export function createHandler({ oauth } = {}) {
-  return async function handle(request, bindings) {
+  return async function handle(request, bindings, waitUntil = (p) => p) {
     const url = new URL(request.url);
     let res;
     try {
       const env = loadEnv(bindings);
-      res = await route({ env, db: bindings.DB, assets: bindings.ASSETS, oauth: oauth ?? new KakaoOAuth(env) }, request, url);
+      res = await route({ env, db: bindings.DB, assets: bindings.ASSETS, waitUntil, oauth: oauth ?? new KakaoOAuth(env) }, request, url);
     } catch (err) {
       console.error(`[http] ${request.method} ${url.pathname}: ${err.stack || err}`);
       res = text(500, 'Internal Server Error');

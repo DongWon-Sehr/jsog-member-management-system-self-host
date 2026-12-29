@@ -16,40 +16,42 @@
         <h2 class="px-5 pb-2 text-[13px] leading-[18px] font-bold text-gray-500">{{ group.title }} {{ group.items.length }}</h2>
         <div class="group-box list">
           <p v-if="group.items.length === 0" class="row flex items-center note">없음</p>
-          <!-- 넓은 화면은 모든 행의 칸이 세로로도 맞게 폭을 고정한다. 좁으면 회원 연결이, 휴대폰에서는 버튼까지 아랫줄로 간다 -->
-          <div v-for="a in group.items" :key="a.kakao_id" class="row flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-3">
-            <img v-if="a.profile_image" :src="a.profile_image" alt="" referrerpolicy="no-referrer" class="h-10 w-10 rounded-full object-cover bg-gray-100 shrink-0" />
-            <div v-else class="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0"><i class="ph-fill ph-user text-lg leading-none text-gray-300" aria-hidden="true"></i></div>
+          <!-- 휴대폰에서는 회원 연결과 버튼이 이름 아랫줄로 간다. 넓은 화면은 버튼을 왼쪽에 두어 회원 연결 칸이 모든 행에서 맞는다 -->
+          <div v-for="a in group.items" :key="a.kakao_id" class="row flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
+            <AppAvatar :src="a.profile_image" class="h-10 w-10 text-lg" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-x-2">
-                <span class="font-bold truncate">{{ a.nickname || '이름 없음' }}</span>
+                <span class="font-bold truncate">{{ nameOf(a) }}</span>
                 <span class="badge" :class="a.role === 'SUPER_ADMIN' ? 'badge-accent' : 'badge-gray'">{{ a.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span>
                 <span v-if="a.me" class="shrink-0 note">나</span>
               </div>
-              <p class="note">최근 로그인 {{ a.last_login_at }}</p>
+              <p class="note"><template v-if="a.name">카카오 {{ a.nickname || '이름 없음' }} · </template><span class="whitespace-nowrap">최근 로그인 {{ a.last_login_at.slice(0, 10) }}<span class="hidden min-[360px]:inline">{{ a.last_login_at.slice(10, 16) }}</span></span></p>
             </div>
-            <div class="order-last w-full xl:order-none xl:w-80 xl:shrink-0 flex items-center gap-3">
-              <span role="status" class="shrink-0 w-[4.75rem] text-[13px]" :class="savedId === a.kakao_id ? 'font-bold text-emerald-700' : 'text-gray-500'">{{ savedId === a.kakao_id ? '저장됨' : '연결된 회원' }}</span>
-              <AppSelect v-model="a.member_id" @change="saveMember(a)" :options="memberOptions(a)" :disabled="isSaving" searchable :aria-label="`${a.nickname || '이름 없음'} 계정에 연결된 회원`" class="field flex-1" />
-            </div>
-            <div class="order-last sm:order-none w-full sm:w-auto xl:w-36 flex justify-end gap-2 shrink-0" :class="{ 'hidden xl:flex': a.me }">
-              <template v-if="!a.me">
-                <button v-if="a.status !== 'APPROVED'" type="button" @click="setStatus(a, 'APPROVED')" class="btn btn-primary flex-1 sm:flex-none">승인</button>
-                <button v-if="a.status === 'PENDING'" type="button" @click="setStatus(a, 'REJECTED')" class="btn btn-gray flex-1 sm:flex-none">거절</button>
-                <button v-if="a.status === 'APPROVED'" type="button" @click="setStatus(a, 'REJECTED')" class="btn btn-red flex-1 sm:flex-none">비활성화</button>
+            <AppMenu :items="menuOf(a)" :label="`${nameOf(a)} 계정 메뉴`" class="sm:order-last -mr-2" />
+            <div class="w-full sm:w-auto min-[360px]:pl-[52px] sm:pl-0 flex sm:flex-row-reverse items-center gap-2">
+              <AppSelect v-model="a.member_id" @change="saveMember(a)" :options="memberOptions(a)" :disabled="isSaving" searchable :aria-label="`${nameOf(a)} 계정에 연결된 회원`" class="pill-pick" />
+              <template v-if="a.status !== 'APPROVED'">
+                <button v-if="a.status === 'PENDING'" type="button" @click="setStatus(a, 'REJECTED')" class="btn btn-gray btn-pill order-1 sm:order-none">거절</button>
+                <button type="button" @click="setStatus(a, 'APPROVED')" class="btn btn-primary btn-pill">승인</button>
               </template>
             </div>
           </div>
         </div>
       </section>
     </div>
+    <ModalAccount :isOpen="!!editing" :account="editing" @close="editing = null" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useDialog } from '../composables/useDialog';
+import { showToast } from '../composables/useScreenshot';
 import { useStore } from '../composables/useStore';
+import { usePush } from '../composables/usePush';
+import AppAvatar from '../components/ui/AppAvatar.vue';
+import AppMenu from '../components/ui/AppMenu.vue';
+import ModalAccount from '../components/ModalAccount.vue';
 import AppSelect from '../components/ui/AppSelect.vue';
 import MemberTabs from '../components/MemberTabs.vue';
 import PageHeader from '../components/ui/PageHeader.vue';
@@ -59,7 +61,19 @@ const { sortedMembers, me } = useStore();
 const admins = ref([]);
 const isLoading = ref(false);
 const isSaving = ref(false);
-const savedId = ref(null);
+const editing = ref(null);
+const { syncBadge } = usePush();
+
+const nameOf = (a) => a.name || a.nickname || '이름 없음';
+const menuOf = (a) => [
+  { label: '이름 수정', icon: 'ph-pencil-simple', run: () => { editing.value = a; } },
+  ...(a.status === 'APPROVED' && !a.me ? [{ label: '비활성화', icon: 'ph-prohibit', danger: true, run: () => setStatus(a, 'REJECTED') }] : []),
+];
+// 마이페이지에서 고친 이름을 목록에도
+watch(() => me.value?.name, (name) => {
+  const mine = admins.value.find((a) => a.me);
+  if (mine) mine.name = name;
+});
 
 const groups = computed(() => [
   { status: 'PENDING', title: '승인 대기' },
@@ -94,7 +108,6 @@ const memberOptions = (account) => [
 
 /** 승인된 계정은 고르면 바로 저장, 승인 전이면 골라 두었다가 승인할 때 같이 보낸다. */
 const saveMember = (a) => {
-  savedId.value = null;
   if (a.status !== 'APPROVED') return;
   isSaving.value = true;
   const fail = (message) => {
@@ -106,7 +119,7 @@ const saveMember = (a) => {
     .withSuccessHandler((res) => {
       if (!res || !res.success) return fail((res && res.message) || '변경하지 못했습니다.');
       isSaving.value = false;
-      savedId.value = a.kakao_id;
+      showToast(a.member_id ? '회원을 연결했어요' : '회원 연결을 지웠어요');
       if (a.me) me.value.memberId = a.member_id;
     })
     .withFailureHandler(() => fail('서버 요청 중 오류가 발생했습니다.'))
@@ -117,7 +130,7 @@ const LABELS = { APPROVED: '승인', REJECTED: '거절' };
 
 const setStatus = async (a, status) => {
   const revoke = a.status === 'APPROVED' && status === 'REJECTED';
-  const name = a.nickname || '이 계정';
+  const name = a.name || a.nickname || '이 계정';
   const memberId = a.member_id;
   const member = sortedMembers.value.find((m) => m.id === memberId);
   const ok = await confirm({
@@ -131,7 +144,10 @@ const setStatus = async (a, status) => {
   google.script.run
     .withSuccessHandler((res) => {
       // 다시 불러오지 않는다: 다른 대기 계정에 골라 둔 회원이 지워진다
-      if (res && res.success) Object.assign(a, { status, member_id: status === 'APPROVED' ? memberId : null });
+      if (res && res.success) {
+        Object.assign(a, { status, member_id: status === 'APPROVED' ? memberId : null });
+        syncBadge().catch(console.error);
+      }
       else alert({ title: '오류', message: (res && res.message) || '변경하지 못했습니다.', isDanger: true });
     })
     .withFailureHandler(() => alert({ title: '오류', message: '서버 요청 중 오류가 발생했습니다.', isDanger: true }))

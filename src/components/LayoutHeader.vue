@@ -17,13 +17,10 @@
     </nav>
     <div class="mt-auto pt-4 space-y-2">
       <ViewAsControl class="w-full" :compact="compact" @view-as="emit('view-as')" />
-      <form method="post" action="/auth/logout" @submit.prevent="logout">
-        <button type="submit" class="side-logout" title="로그아웃"><i class="ph-bold ph-power" aria-hidden="true"></i><span :class="{ 'sr-only': compact }">로그아웃</span></button>
-      </form>
+      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" class="side-item side-me" title="마이페이지"><AppAvatar :src="me?.profileImage" class="h-7 w-7" /><span class="side-label truncate">{{ myName }}</span></button>
       <!-- 접든 펼치든 버튼이 같은 자리에 있어 마우스를 옮기지 않고 다시 누를 수 있다 -->
       <div class="side-foot">
         <button type="button" @click="toggleRail" class="tbtn" :title="isRail ? '사이드바 고정해서 펼치기' : '사이드바 접기'" aria-label="사이드바" :aria-expanded="!isRail"><i class="ph ph-sidebar-simple" aria-hidden="true"></i></button>
-        <span class="text-xs text-gray-400 tabular-nums">v{{ appVersion }}</span>
       </div>
     </div>
   </aside>
@@ -33,9 +30,7 @@
     <button type="button" @click="reloadApp" class="brand" title="새로고침"><i class="ph-bold ph-barbell" aria-hidden="true"></i><span>주삼오공 <span class="hidden min-[400px]:inline text-[color:var(--accent)]">Admin</span></span></button>
     <div class="flex items-center gap-2 min-w-0">
       <ViewAsControl class="max-w-[11rem]" @view-as="emit('view-as')" />
-      <form method="post" action="/auth/logout" class="shrink-0 -mr-2" @submit.prevent="logout">
-        <button type="submit" title="로그아웃" aria-label="로그아웃" class="tbtn !w-11"><i class="ph-bold ph-power" aria-hidden="true"></i></button>
-      </form>
+      <button type="button" @click="emit('my-page')" aria-haspopup="dialog" title="마이페이지" aria-label="마이페이지" class="tbtn !w-11 -mr-2"><AppAvatar :src="me?.profileImage" class="h-7 w-7" /></button>
     </div>
   </header>
   <nav aria-label="메뉴" class="tabbar glass-capsule">
@@ -55,29 +50,22 @@
         <i class="chev ph-bold" :class="isCurrent(item) ? 'ph-check !text-[color:var(--accent)]' : 'ph-caret-right'" aria-hidden="true"></i>
       </button>
     </div>
-    <p class="note text-center pt-4 tabular-nums">버전 {{ appVersion }}</p>
   </AppModal>
 </template>
 
 <script setup>
 import { SUPER_ADMIN_VIEWS } from '../viewPaths.js';
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { useDialog } from '../composables/useDialog';
 import { useStore } from '../composables/useStore';
 import { ALL_NAVIGATION } from '../navigation';
+import AppAvatar from './ui/AppAvatar.vue';
 import AppModal from './ui/AppModal.vue';
 import ViewAsControl from './ViewAsControl.vue';
 
-const emit = defineEmits(['view-as']);
-const { currentView, isSuperAdmin } = useStore();
+const emit = defineEmits(['view-as', 'my-page']);
+const { currentView, isSuperAdmin, me } = useStore();
+const myName = computed(() => me.value?.name || me.value?.nickname || '마이페이지');
 
-// Injected from package.json at build time by vite.config.js
-const appVersion = __APP_VERSION__;
-
-const { confirm } = useDialog();
-const logout = async ({ target }) => {
-  if (await confirm({ title: '로그아웃', message: '로그아웃할까요?', confirmText: '로그아웃', cancelText: '취소' })) target.submit();
-};
 const reloadApp = () => window.location.reload();
 
 // 로그인 계정(Admins)은 회원 관리 안의 탭이다(MemberTabs.vue)

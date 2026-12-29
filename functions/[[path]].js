@@ -2,4 +2,4 @@
 import { createHandler } from '../server/app.js';
 
 const handle = createHandler();
-export const onRequest = (ctx) => handle(ctx.request, ctx.env);
+export const onRequest = (ctx) => handle(ctx.request, ctx.env, (p) => { ctx.waitUntil(p); });
