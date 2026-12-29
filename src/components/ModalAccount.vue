@@ -3,7 +3,7 @@
   <AppModal :open="isOpen" :title="account ? '이름 수정' : '마이페이지'" @close="emit('close')">
     <form v-if="target" :id="formId" class="space-y-5 pb-5" @submit.prevent="save">
       <div class="flex items-center gap-3 px-1">
-        <AppAvatar :src="account ? account.profile_image : me.profileImage" class="h-14 w-14 text-2xl" />
+        <AppAvatar v-if="account" :src="account.profile_image" class="h-14 w-14 text-2xl" />
         <p class="min-w-0 font-bold truncate">{{ savedName || '이름 없음' }}</p>
       </div>
       <!-- 회원이 연결된 계정은 회원 이름을 그대로 쓴다 -->

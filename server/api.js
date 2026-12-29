@@ -98,7 +98,7 @@ const API = {
       return {
         members, activeMembers, rewards, weeks, workoutRecords, workoutLogs, recentLogs,
         dashboardSummary: await dashboardSummary(db, activeMembers, rewards),
-        me: { name: user.name, nickname: user.nickname, profileImage: user.profile_image, role: user.role, memberId: user.member_id, ...(user.testMode && { testMode: true }) },
+        me: { name: user.name, nickname: user.nickname, role: user.role, memberId: user.member_id, ...(user.testMode && { testMode: true }) },
       };
     },
     null,
