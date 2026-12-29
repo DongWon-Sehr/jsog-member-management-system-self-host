@@ -190,7 +190,7 @@ const comparedToPrev = (now, prev) => {
   const diff = now - prev;
   return `${report.value.inProgress ? '작년 같은 기간' : '작년'} ${prev.toLocaleString()}회 대비 ${diff > 0 ? '+' : ''}${diff.toLocaleString()}회`;
 };
-const rankText = (rank, of, percent) => `${of}명 중 ${rank}위 (상위 ${percent}%)`;
+const rankText = (rank, of, percent) => `${of}명 중 ${rank}위${rank > 1 ? ` (상위 ${percent}%)` : ''}`;
 
 const summary = computed(() => {
   const r = report.value;
