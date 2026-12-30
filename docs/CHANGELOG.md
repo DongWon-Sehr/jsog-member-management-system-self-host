@@ -2,9 +2,17 @@
 
 **프로젝트명:** `jsog-member-management-system-self-host`  
 **문서 유형:** 릴리즈 노트  
-**버전:** Draft 0.51  
-**최근작성일:** 2026.12.29 14:54:27  
+**버전:** Draft 0.52  
+**최근작성일:** 2026.12.31 01:02:00  
 **관련 문서:** [README](../README.md) · [operations.md](./operations.md)
+
+## 3.3.0 — 봇 장애 알림 웹훅, 5분 하트비트, 상단 알림함 및 메뉴 배지
+
+- **봇 장애 알림 웹훅** (`POST /api/bot/alert`, Bearer `JSOG_BOT_TOKEN`): 봇 앱이 리스너 끊김·명령 전송/답장 실패·배치 실패를 보내면 `logs` 에 `alert_state = 'UNREAD'` 로 기록하고 슈퍼어드민 기기로 웹 푸시를 보낸다.
+- **5분 하트비트 & 생존 검사** (`POST /api/bot/heartbeat`, `GET/HEAD /api/bot/health`): 봇 공기계가 5분마다 생존·배터리 신호를 보내고, 외부 모니터(UptimeRobot 등)가 `/api/bot/health` 를 찔러 15분 넘게 끊기면 1회 장애 알림과 `503` 을 돌려준다. 충전기 분리 + 배터리 20% 이하면 방전 전 1회 사전 경고를 보낸다. `/healthz` 도 `HEAD` 를 받는다.
+- **상단 🔔 알림함 & 메뉴 배지** : 슈퍼어드민 헤더(모바일 상단·사이드바)에 알림함과 미확인 총 개수 배지를 추가했다(가입 승인 대기 + 미확인 봇 장애, 단건·모두 읽음). 모바일 하단 **더보기** 와 관리 모달·사이드바의 **회원 관리** 에도 승인 대기 인원 빨간 숫자 배지가 뜬다.
+- **통합 푸시** (`apiGetNotifications`, `apiMarkAlertsRead`, `sw.js`): 앱 아이콘 숫자와 푸시 문구를 승인 대기 + 미확인 장애 합계로 맞췄다. 마이페이지 스위치를 **관리자 알림** 으로 바꿨다.
+- 마이그레이션 `0012_log_alerts` (`logs.alert_state` + 미읽음 부분 인덱스), `0013_bot_heartbeat` (`bot_heartbeat` 1행 테이블).
 
 ## 3.2.1 — 리포트에서도 1등은 상위 % 숨김
 

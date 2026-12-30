@@ -27,7 +27,7 @@ src/            Vue 화면(GAS 판 그대로). src/gasShim.js 가 google.script.
 public/assets/  파비콘·홈 화면 아이콘·manifest·링크 미리보기 이미지(og.png). 빌드 파일은 dist/assets/app/
 server/         Pages Functions: app.js(라우터) auth.js(카카오 로그인) api.js(RPC = GAS WebAppController, 권한 검사) services/(GAS 서비스의 D1 판 + admin.js 계정 승인·회원 연결 + bot.js 인증봇 명령)
 functions/      Pages 진입점([[path]].js → server/app.js)
-migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름, 0004_bot_commands = 인증봇 명령 중복 방지, 0005 = 걸음수 기록, 0006 = 챗봇 문구, 0007~0009 = 계정에 연결된 회원)
+migrations/     D1 스키마(시트 6개와 같은 테이블·열 이름, 0004_bot_commands = 인증봇 명령 중복 방지, 0005 = 걸음수 기록, 0006 = 챗봇 문구, 0007~0009 = 계정에 연결된 회원, 0010~0011 = 계정 이름·웹 푸시, 0012~0013 = 봇 장애 알림·하트비트)
 scripts/        seed.js(시트 CSV → D1), smoke.sh, sqlite.js(테스트용 스키마)
 test/           node:test (node:sqlite 위의 D1 대역)
 docs/           operations.md(운영 가이드) CHANGELOG.md(변경 이력) kakao-bot.md(인증봇 설계)
