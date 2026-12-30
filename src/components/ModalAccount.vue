@@ -19,10 +19,10 @@
           <div class="row flex items-center justify-between gap-4"><span>권한</span><span class="note">{{ me.role === 'SUPER_ADMIN' ? '슈퍼어드민' : '뷰어' }}</span></div>
           <div v-if="isSuperAdmin" class="row flex items-center justify-between gap-4">
             <div>
-              <p>가입 신청 알림</p>
+              <p>관리자 알림</p>
               <p class="note">{{ PUSH_NOTES[pushState] }}</p>
             </div>
-            <button type="button" role="switch" :aria-checked="pushState === 'on'" aria-label="가입 신청 알림" :disabled="isPushBusy || pushState === 'unsupported' || pushState === 'denied'" @click="togglePush" class="switch disabled:opacity-40"></button>
+            <button type="button" role="switch" :aria-checked="pushState === 'on'" aria-label="관리자 알림" :disabled="isPushBusy || pushState === 'unsupported' || pushState === 'denied'" @click="togglePush" class="switch disabled:opacity-40"></button>
           </div>
         </template>
         <form method="post" action="/auth/logout" @submit.prevent="logout">
@@ -65,8 +65,8 @@ const name = ref('');
 const isSaving = ref(false);
 const isPushBusy = ref(false);
 const PUSH_NOTES = {
-  on: '이 기기로 알려 드려요',
-  off: '새 가입 신청이 오면 이 기기로 알려 드려요',
+  on: '가입 신청·봇 장애를 이 기기로 알려 드려요',
+  off: '새 가입 신청이나 봇 장애가 오면 이 기기로 알려 드려요',
   denied: '알림이 차단돼 있어요. 기기 설정에서 허용해 주세요',
   unsupported: '홈 화면에 추가한 앱에서 켤 수 있어요',
 };

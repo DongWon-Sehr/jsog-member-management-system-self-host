@@ -48,6 +48,11 @@ const selectedWeekId = ref(null);
 // 로그인한 계정 { name(앱에서 쓰는 이름. 회원이 연결돼 있으면 회원 이름이 먼저다, myName), nickname(카카오), role: 'SUPER_ADMIN' | 'VIEWER', memberId(연결된 회원, 없으면 null), testMode? } (apiLoadInitialData.me). testMode = 슈퍼어드민이 뷰어로 보는 중(role 은 VIEWER)
 const me = ref(null);
 const isSuperAdmin = computed(() => me.value?.role === 'SUPER_ADMIN');
+const pendingAdmins = ref([]);
+const unreadAlerts = ref([]);
+const pendingAdminCount = computed(() => pendingAdmins.value.length);
+const unreadAlertCount = computed(() => unreadAlerts.value.length);
+const totalNotificationCount = computed(() => pendingAdminCount.value + unreadAlertCount.value);
 
 const memberMap = computed(() => {
   const map = {};
@@ -93,6 +98,11 @@ export function useStore() {
     me,
     isSuperAdmin,
     myName,
+    pendingAdmins,
+    unreadAlerts,
+    pendingAdminCount,
+    unreadAlertCount,
+    totalNotificationCount,
     
     memberMap,
     

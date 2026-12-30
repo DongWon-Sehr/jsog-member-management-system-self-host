@@ -108,6 +108,13 @@ const API = {
   apiGetAdmins: [Admin.getAdmins, null, { withUser: true }],
   apiSetAdminStatus: [Admin.setAdminStatus, (kakaoId, status, memberId) => ({ kakaoId, status, memberId }), { withUser: true }],
   apiGetPendingAdmins: [(db) => Admin.getPendingAdmins(db)],
+  apiGetNotifications: [
+    async (db) => {
+      const [pendingAdmins, unreadAlerts] = await Promise.all([Admin.getPendingAdmins(db), SystemLog.getUnreadAlerts(db)]);
+      return { pendingAdmins, unreadAlerts, total: pendingAdmins.length + unreadAlerts.length };
+    },
+  ],
+  apiMarkAlertsRead: [SystemLog.markAlertsRead, (id) => ({ id: id || 'all' })],
   apiSetAdminName: [Admin.setAdminName, (kakaoId, name) => ({ kakaoId, name })],
   apiSetMyName: [(db, user, name) => Admin.setAdminName(db, user.kakao_id, name), (name) => ({ name }), { withUser: true }],
   // 알림 주소는 아는 사람이 신호를 보낼 수 있는 값이라 로그에 남기지 않는다
@@ -120,7 +127,7 @@ const API = {
 export const hasApi = (name) => Object.hasOwn(API, name);
 
 /** 뷰어가 부를 수 있는 RPC: 조회와 자기 이름 바꾸기만. 시스템 로그·계정 목록·가입 신청 알림은 SUPER_ADMIN 만. */
-const VIEWER_DENIED = new Set(['apiGetRecentLogs', 'apiGetAdmins', 'apiGetPendingAdmins', 'apiGetPushKey']);
+const VIEWER_DENIED = new Set(['apiGetRecentLogs', 'apiGetAdmins', 'apiGetPendingAdmins', 'apiGetNotifications', 'apiGetPushKey']);
 export const viewerAllowed = (name) => (name.startsWith('apiGet') && !VIEWER_DENIED.has(name)) || name === 'apiLoadInitialData' || name === 'apiSetMyName';
 
 /** 뷰어에게 보내지 않는 회원 개인정보. 응답 어디에 있든 지운다. */

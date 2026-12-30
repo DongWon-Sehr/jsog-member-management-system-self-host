@@ -1,6 +1,7 @@
-// 가입 신청 알림(이 기기에서 켜고 끄기)과 앱 아이콘 숫자. 서버 쪽은 server/services/push.js, 알림을 띄우는 쪽은 public/assets/sw.js
+// 관리자 알림(가입 신청·봇 장애) 켜고 끄기와 앱 아이콘/메뉴 배지 동기화. 서버: server/services/push.js, 서비스 워커: public/assets/sw.js
 import { ref } from 'vue';
 import { useGas } from './useGas';
+import { useStore } from './useStore';
 
 const { call } = useGas();
 // 'unsupported' = 이 브라우저는 못 받음(아이폰은 홈 화면에 추가한 앱만 된다)
@@ -14,12 +15,17 @@ async function checkPush() {
   pushState.value = Notification.permission === 'denied' ? 'denied' : (await subscription()) ? 'on' : 'off';
 }
 
-/** 앱 아이콘 숫자 = 승인 대기 인원. 알림을 켠 기기만. */
+/** 앱 내부 배지(승인 대기 + 미확인 봇 장애)와 OS 앱 아이콘 숫자를 함께 맞춘다. */
 async function syncBadge() {
+  const { pendingAdmins, unreadAlerts } = useStore();
+  const data = await call('apiGetNotifications');
+  pendingAdmins.value = data?.pendingAdmins || [];
+  unreadAlerts.value = data?.unreadAlerts || [];
+  const total = data?.total ?? (pendingAdmins.value.length + unreadAlerts.value.length);
   await checkPush();
-  if (pushState.value !== 'on' || !navigator.setAppBadge) return;
-  const { length } = await call('apiGetPendingAdmins');
-  await (length ? navigator.setAppBadge(length) : navigator.clearAppBadge());
+  if (pushState.value === 'on' && navigator.setAppBadge) {
+    await (total ? navigator.setAppBadge(total) : navigator.clearAppBadge());
+  }
 }
 
 /** 누른 순간에 불러야 한다(허용 창은 누른 동작에서만 뜬다). */
