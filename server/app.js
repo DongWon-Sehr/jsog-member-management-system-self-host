@@ -5,6 +5,8 @@ import { NOTICE_KINDS, botCommand, botNotice, isRestWeekNow } from './services/b
 import { getPhraseGroups } from './services/phrase.js';
 import { loadEnv } from './env.js';
 import { isSuperAdmin } from './services/admin.js';
+import { notifySuperAdmins } from './services/push.js';
+import { addAlert, checkBotHealth, recordHeartbeat } from './services/systemLog.js';
 import { DEFAULT_VIEW, SUPER_ADMIN_VIEWS, VIEW_PATHS, viewOfPath } from '../src/viewPaths.js';
 
 const MAX_BODY = 1024 * 1024; // 주차 플래너가 한 해(52주) 를 한 번에 보낸다
@@ -83,8 +85,61 @@ async function handleBotPhraseGroups(app, request) {
   return json(200, { groups });
 }
 
+/** 봇 앱 장애 알림 웹훅: POST { kind?, title, message? } → logs(alert_state='UNREAD') + 슈퍼어드민 웹 푸시. */
+async function handleBotAlert(app, request) {
+  if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
+  if (Number(request.headers.get('content-length')) > MAX_BOT_BODY) return json(413, { error: 'Payload too large' });
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > MAX_BOT_BODY) return json(413, { error: 'Payload too large' });
+  let body;
+  try {
+    body = JSON.parse(new TextDecoder().decode(buf));
+  } catch {
+    return json(400, { error: 'invalid JSON' });
+  }
+  const title = typeof body?.title === 'string' ? body.title.trim() : '';
+  if (!title) return json(400, { error: 'title 이 필요합니다.' });
+  const alert = await addAlert(app.db, {
+    kind: typeof body.kind === 'string' ? body.kind : 'error',
+    title,
+    message: typeof body.message === 'string' ? body.message : '',
+  });
+  await app.waitUntil(notifySuperAdmins(app.db, app.env));
+  return json(200, { ok: true, id: alert.id });
+}
+
+/** 봇 공기계 5분 하트비트 수신: POST { battery?, charging?, listenerConnected? }. */
+async function handleBotHeartbeat(app, request) {
+  if (!safeEqual(request.headers.get('authorization') || '', `Bearer ${app.env.bot.token}`)) return json(401, { error: 'unauthorized' });
+  if (Number(request.headers.get('content-length')) > MAX_BOT_BODY) return json(413, { error: 'Payload too large' });
+  const buf = await request.arrayBuffer();
+  if (buf.byteLength > MAX_BOT_BODY) return json(413, { error: 'Payload too large' });
+  let body = {};
+  if (buf.byteLength > 0) {
+    try {
+      body = JSON.parse(new TextDecoder().decode(buf)) ?? {};
+    } catch {
+      return json(400, { error: 'invalid JSON' });
+    }
+  }
+  const { alerted } = await recordHeartbeat(app.db, {
+    battery: body.battery,
+    charging: body.charging,
+    listenerConnected: body.listenerConnected !== false,
+  });
+  if (alerted) await app.waitUntil(notifySuperAdmins(app.db, app.env));
+  return json(200, { ok: true });
+}
+
+/** UptimeRobot 5분 폴링용 봇 생존 검사: 15분 초과 시 1회 알림 발송 + 503. 민감 정보 미노출. */
+async function handleBotHealth(app) {
+  const { ok, status, alerted } = await checkBotHealth(app.db);
+  if (alerted) await app.waitUntil(notifySuperAdmins(app.db, app.env));
+  return text(ok ? 200 : 503, ok ? 'ok' : status);
+}
+
 async function route(app, request, url) {
-  if (request.method === 'GET' && url.pathname === '/healthz') {
+  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/healthz') {
     await app.db.prepare('SELECT 1').first();
     return text(200, 'ok');
   }
@@ -96,6 +151,9 @@ async function route(app, request, url) {
   if (request.method === 'GET' && url.pathname === '/api/bot/notice' && app.env.bot) return handleBotNotice(app, request, url);
   if (request.method === 'GET' && url.pathname === '/api/bot/week' && app.env.bot) return handleBotWeek(app, request);
   if (request.method === 'GET' && url.pathname === '/api/bot/phrase-groups' && app.env.bot) return handleBotPhraseGroups(app, request);
+  if (request.method === 'POST' && url.pathname === '/api/bot/alert' && app.env.bot) return handleBotAlert(app, request);
+  if (request.method === 'POST' && url.pathname === '/api/bot/heartbeat' && app.env.bot) return handleBotHeartbeat(app, request);
+  if ((request.method === 'GET' || request.method === 'HEAD') && url.pathname === '/api/bot/health' && app.env.bot) return handleBotHealth(app);
   const auth = await handleAuth(app, request, url);
   if (auth) return auth;
   const rpc = request.method === 'POST' && url.pathname.match(/^\/api\/rpc\/(\w+)$/);
